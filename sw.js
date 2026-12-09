@@ -1,6 +1,6 @@
 /* Offline-Cache für die App-Dateien. Deine Finanzdaten werden hier NICHT gespeichert. */
-const CACHE = 'finanzplaner-v2';
-const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'finanzplaner-v3';
+const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   // Jede Datei einzeln – eine fehlende Datei verhindert nicht mehr die Installation
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
