@@ -80,6 +80,14 @@ select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .syncst{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--card);margin-bottom:8px}
 .syncst:empty{display:none}.syncst.ok{border-color:rgba(63,181,122,.25)}.syncst.ok .ic{color:var(--green)}.syncst.warn{border-color:rgba(212,175,55,.35);color:#D8CFB4}.syncst.warn .ic{color:var(--gold)}.syncst b{color:var(--ink)}
+.odc{padding:18px;border-radius:18px;border:1px solid var(--gold);background:linear-gradient(180deg,#1b1810,var(--card));margin-bottom:16px;box-shadow:0 0 0 4px rgba(212,175,55,.08)}
+.odh{display:flex;gap:14px;align-items:flex-start;margin-bottom:14px}.odh b{display:block;font-size:17px;margin-bottom:4px}.odh span:not(.odi):not(.spin){color:var(--muted);font-size:14px;display:block}
+.odi{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:rgba(212,175,55,.14);color:var(--gold2);flex:none}
+.ods{margin:0 0 16px;padding:0;list-style:none;display:grid;gap:6px;counter-reset:s}.ods li{counter-increment:s;display:flex;gap:10px;align-items:center;font-size:14px;color:var(--muted)}
+.ods li::before{content:counter(s);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--card2);border:1px solid var(--line);color:var(--gold2);flex:none}.ods li:first-child::before{background:var(--gold);color:#15110a;border:0}.ods b{color:var(--ink);font-weight:500}
+.odbtn{min-height:54px;font-size:16px}
+.odok{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#C9D7CE;padding:12px 14px;border-radius:12px;border:1px solid rgba(63,181,122,.3);background:rgba(63,181,122,.08);margin-bottom:14px}.odok .ic{color:var(--green);margin-top:1px}.odok b{color:var(--ink)}
+.odok.warn{border-color:rgba(212,175,55,.3);background:#17150f;color:#D8CFB4}.odok.warn .ic{color:var(--gold)}
 .spin{width:18px;height:18px;border-radius:50%;border:2px solid rgba(212,175,55,.25);border-top-color:var(--gold);animation:sp 0.8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 </style>
@@ -480,7 +488,7 @@ async function save(now){
   local.set(v);push(v);
 }
 function migrate(){
-  S.prefs=Object.assign({lock:5,hide:false},S.prefs||{});S.rules=Array.isArray(S.rules)?S.rules:[];
+  S.prefs=Object.assign({lock:5,hide:false},S.prefs||{});S.rules=Array.isArray(S.rules)?S.rules:[];S.recur=Array.isArray(S.recur)?S.recur:[];
   for(const y of Object.values(S.years))for(const m of y.months){m.tx=m.tx||[];m.bud=m.bud||{};if(m.startOv===undefined)m.startOv=null}
   if(!S.years[S.activeYear])S.activeYear=Number(Object.keys(S.years)[0]);
 }
@@ -804,6 +812,66 @@ function bankPreview(parsed,map,fname,src0,makeYears0){
   });
 }
 
+/* ---------- Wiederkehrende Buchungen ---------- */
+const FREQS=[['none','Einmalig'],['w1','Wöchentlich'],['w2','Alle 2 Wochen'],['w4','Alle 4 Wochen'],['m1','Monatlich'],['m2','Alle 2 Monate'],['m3','Vierteljährlich'],['m6','Halbjährlich'],['m12','Jährlich']];
+const freqLabel=f=>(FREQS.find(x=>x[0]===f)||[0,''])[1];
+const dstr=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays=(ds,n)=>{const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return dstr(d)};
+function occurrences(r,until){
+  const out=[],s=new Date(r.start+'T12:00:00'),end=r.end&&r.end<until?r.end:until,n=Number(r.freq.slice(1))||1;
+  for(let k=0;k<2000;k++){let d;
+    if(r.freq[0]==='w'){d=new Date(s);d.setDate(s.getDate()+7*n*k)}
+    else{const y=s.getFullYear(),m=s.getMonth()+n*k;d=new Date(y,m,Math.min(s.getDate(),new Date(y,m+1,0).getDate()),12)}
+    const ds=dstr(d);if(ds>end)break;out.push(ds)}
+  return out;
+}
+function allTx(){const o=[];for(const y of Object.values(S.years))for(const m of y.months)for(const t of m.tx)o.push([t,m]);return o}
+function removeTxWhere(fn){let n=0;for(const y of Object.values(S.years))for(const m of y.months){const before=m.tx.length;m.tx=m.tx.filter(t=>!fn(t));n+=before-m.tx.length}return n}
+function placeTx(t){const y=Number((t.date||'').slice(0,4)),m=Number((t.date||'').slice(5,7))-1;if(!S.years[y]||!(m>=0))return false;S.years[y].months[m].tx.push(t);return true}
+function genRecurring(){
+  if(!S.recur||!S.recur.length)return 0;
+  const until=Math.max(...Object.keys(S.years).map(Number))+'-12-31';
+  const have=new Set(allTx().filter(([t])=>t.rid).map(([t])=>t.rid+'|'+(t.rdate||t.date)));let n=0;
+  for(const r of S.recur){if(!r.start||!r.freq)continue;
+    for(const ds of occurrences(r,until)){
+      if((r.skip||[]).includes(ds)||have.has(r.id+'|'+ds))continue;
+      if(placeTx({id:uid(),rid:r.id,rdate:ds,date:ds,desc:r.desc,amount:r.amount,catId:r.catId,paid:false})){have.add(r.id+'|'+ds);n++}
+    }}
+  return n;
+}
+function nextOcc(r){const t=todayStr();const l=occurrences(r,(Number(t.slice(0,4))+3)+'-12-31');return l.find(d=>d>=t&&!(r.skip||[]).includes(d))||null}
+function askScope(title,text,oneLabel='Nur diese Buchung',allLabel='Diese und alle folgenden'){return new Promise(res=>{sheetResolve=res;openSheet(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="btns" style="flex-direction:column"><button class="btn" id="sc-one">${esc(oneLabel)}</button><button class="btn gold" id="sc-all">${esc(allLabel)}</button><button class="btn ghost" data-a="sheet-no">Abbrechen</button></div>`,s=>{s.querySelector('#sc-one').onclick=()=>{sheetResolve=null;closeSheet();res('one')};s.querySelector('#sc-all').onclick=()=>{sheetResolve=null;closeSheet();res('future')}})})}
+function vRecur(){
+  const rs=(S.recur||[]).slice().sort((a,b)=>(nextOcc(a)||'9').localeCompare(nextOcc(b)||'9'));
+  return `<section class="card span2" style="grid-column:1/-1"><h2>Wiederkehrende Buchungen <button class="btn" data-a="add-recur">${ic('plus',18)} Neu</button></h2>
+  ${rs.length?`<div class="list" style="border:0;margin:0 -8px">${rs.map(r=>{const ty=typeOf(r.catId),inc=ty?.kind==='income',nx=nextOcc(r);return `<div class="tx" data-a="edit-recur" data-id="${esc(r.id)}"><span class="chk" style="color:var(--gold2)">${ic('repeat',20)}</span><div class="t"><b>${esc(r.desc||catMap[r.catId]?.name||'Buchung')}</b><small><i class="dot" style="background:${ty?.color||'#666'}"></i>${esc(freqLabel(r.freq))} · ${nx?'nächste '+fmtDate(nx)+nx.slice(2,4):'beendet'}${r.end?' · bis '+fmtDate(r.end)+r.end.slice(2,4):''}</small></div><div class="amt num ${inc?'in':''}">${inc?'+':'−'}${money(r.amount)}</div></div>`}).join('')}</div>`:'<div class="empty">Noch keine. Lege z. B. Miete, Gehalt oder Abos einmal an – die App trägt sie dann in jeden passenden Monat ein.</div>'}</section>`;
+}
+function recurSheet(r){
+  const isNew=!r;r=r||{id:null,desc:'',amount:'',catId:null,freq:'m1',start:todayStr(),end:''};
+  let k=r.catId?(isInc(r.catId)?'in':'out'):'out';
+  openSheet(`<h3>${isNew?'Neue wiederkehrende Buchung':'Wiederkehrend bearbeiten'}<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3>
+  <form id="rf"><div class="seg"><button type="button" data-k="out" class="${k==='out'?'on':''}">Ausgabe</button><button type="button" data-k="in" class="${k==='in'?'on in':''}">Einnahme</button></div>
+  <label class="field"><span>Betrag in €</span><input class="inp amtin num" id="r-amt" inputmode="decimal" placeholder="0,00" value="${esc(amtStr(r.amount))}" autofocus required></label>
+  <label class="field"><span>Beschreibung</span><input class="inp" id="r-desc" value="${esc(r.desc)}" maxlength="80" placeholder="z. B. Miete, Netflix …"></label>
+  <label class="field"><span>Kategorie</span><select class="inp" id="r-cat">${catOptions(r.catId,k)}</select></label>
+  <label class="field"><span>Wiederholen</span><select class="inp" id="r-freq">${FREQS.filter(f=>f[0]!=='none').map(f=>`<option value="${f[0]}" ${f[0]===r.freq?'selected':''}>${f[1]}</option>`).join('')}</select></label>
+  <div class="pair"><label class="field"><span>Erstes Datum</span><input class="inp" type="date" id="r-start" value="${esc(r.start)}" required></label><label class="field"><span>Endet am (optional)</span><input class="inp" type="date" id="r-end" value="${esc(r.end||'')}"></label></div>
+  ${isNew?'':'<p class="hint" style="margin:0 2px">Änderungen gelten für alle offenen Termine ab heute. Bereits bezahlte bleiben unverändert.</p>'}
+  <div class="err" id="r-err"></div>
+  <div class="btns">${isNew?'':`<button type="button" class="btn danger" id="r-del">${ic('trash',18)} Beenden</button>`}<button class="btn gold">Speichern</button></div></form>`,s=>{
+    s.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{k=b.dataset.k;s.querySelectorAll('.seg button').forEach(x=>x.className=x.dataset.k===k?('on'+(k==='in'?' in':'')):'');s.querySelector('#r-cat').innerHTML=catOptions(null,k)}));
+    s.querySelector('#rf').addEventListener('submit',e=>{e.preventDefault();
+      const a=parseAmt(s.querySelector('#r-amt').value),catId=s.querySelector('#r-cat').value,start=s.querySelector('#r-start').value,end=s.querySelector('#r-end').value;
+      const err=s.querySelector('#r-err');if(!isFinite(a)||a===0)return err.textContent='Bitte einen gültigen Betrag eingeben.';if(!catId)return err.textContent='Bitte eine Kategorie wählen.';if(!start)return err.textContent='Bitte ein erstes Datum wählen.';if(end&&end<start)return err.textContent='Das Enddatum liegt vor dem ersten Datum.';
+      const nr={...r,id:r.id||'r'+uid(),desc:s.querySelector('#r-desc').value.trim(),amount:round2(Math.abs(a)),catId,freq:s.querySelector('#r-freq').value,start,end:end||null,skip:r.skip||[]};
+      if(isNew)S.recur.push(nr);else{const td=todayStr();removeTxWhere(t=>t.rid===nr.id&&!t.paid&&(t.date||'')>=td);S.recur[S.recur.findIndex(x=>x.id===nr.id)]=nr}
+      const n=genRecurring();touch();closeSheet();render();toast(isNew?`Angelegt – ${n} Termin${n===1?'':'e'} eingetragen`:'Wiederkehrende Buchung aktualisiert');setTimeout(autoPay,300);
+    });
+    const d=s.querySelector('#r-del');d&&d.addEventListener('click',async()=>{const id=r.id;closeSheet();if(!await ask('Wiederholung beenden?','Alle offenen Termine ab heute werden entfernt. Bereits bezahlte Buchungen bleiben erhalten.','Beenden',true))return;
+      const td=todayStr();removeTxWhere(t=>t.rid===id&&!t.paid&&(t.date||'')>=td);S.recur=S.recur.filter(x=>x.id!==id);for(const [t] of allTx())if(t.rid===id){delete t.rid}touch();render();toast('Wiederholung beendet')});
+  });
+}
+
 /* ---------- UI-Helfer ---------- */
 const money=(v,o={})=>{if(S?.prefs.hide)return '••••• €';const s=(o.r?EUR0:EUR).format(round2(v||0));return o.sign&&v>0?'+'+s:s};
 let toastT;function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
@@ -840,8 +908,8 @@ function gateRefresh(){
     <div style="text-align:center;margin-top:10px"><button class="linkbtn" data-a="reset-device">Passwort vergessen?</button></div><div class="syncst ${cloud.status==='ok'?'ok':'warn'}" style="margin-top:14px" ${cloud.configured&&cloud.status==='signedout'?'':'hidden'}>${ic('cloud',18)}<span>OneDrive ist auf diesem Gerät nicht verbunden – du siehst evtl. nicht den neuesten Stand.<br><button type="button" class="btn" data-a="ms-login" style="margin-top:10px;min-height:42px">Mit OneDrive verbinden</button></span></div></div>`;
     $('#unf').addEventListener('submit',e=>{e.preventDefault();unlock($('#unpw').value)});
   }else{
-    g.innerHTML=`<div class="gcard">${head}<h1>Deine Finanzen, nur für dich.</h1><p class="lead">Lege ein Passwort fest. Damit werden alle Daten auf deinem Gerät verschlüsselt, bevor sie gespeichert oder über dein OneDrive zwischen Handy und Desktop abgeglichen werden.</p>
-    <form id="suf"><label class="field"><span>Passwort (mind. 8 Zeichen)</span><input class="inp" type="password" id="pw1" autocomplete="new-password" minlength="8" required></label>
+    g.innerHTML=`<div class="gcard">${head}<h1>Deine Finanzen, nur für dich.</h1><p class="lead">Verschlüsselt mit deinem Passwort und über dein OneDrive auf Handy und Desktop immer aktuell.</p>
+    <div id="odcard"></div><form id="suf"><label class="field"><span>Passwort (mind. 8 Zeichen)</span><input class="inp" type="password" id="pw1" autocomplete="new-password" minlength="8" required></label>
     <label class="field"><span>Passwort wiederholen</span><input class="inp" type="password" id="pw2" autocomplete="new-password" required></label>
     <div class="note">${ic('shield',18)}<span>Niemand außer dir kann die Daten lesen – auch Microsoft nicht. Deshalb gibt es keine Passwort-Wiederherstellung: notiere es dir an einem sicheren Ort.</span></div>
     <div class="opts">
@@ -857,7 +925,25 @@ function gateRefresh(){
     updSetupBtn();
   }
 }
-function updSetupBtn(){const st=$('#syncst');if(st){st.className='syncst '+(cloud.status==='ok'?'ok':(cloud.answered?'warn':''));st.innerHTML=!cloud.answered?'<span class="spin"></span><span>Suche in deinem OneDrive nach vorhandenen Daten …</span>':cloud.status==='ok'?ic('cloud',18)+'<span>OneDrive verbunden – dort liegen noch keine Daten. Du richtest die App zum ersten Mal ein.</span>':!cloud.configured?ic('cloud',18)+'<span><b>OneDrive ist noch nicht eingerichtet</b> (Client-ID in config.js fehlt). Die Daten bleiben vorerst nur auf diesem Gerät.</span>':cloud.status==='signedout'?ic('cloud',18)+'<span><b>Hast du die App schon auf einem anderen Gerät?</b> Dann verbinde zuerst OneDrive, damit deine Daten geladen werden.<br><button type="button" class="btn gold" data-a="ms-login" style="margin-top:10px;min-height:42px">Mit OneDrive verbinden</button></span>':ic('cloud',18)+'<span><b>OneDrive ist gerade nicht erreichbar.</b> Prüfe die Internetverbindung und lade die Seite neu.</span>'}
+let odSkip=false;
+function odCard(){
+  const c=$('#odcard'),f=$('#suf'),st=$('#syncst');if(!c||!f)return;
+  const need=cloud.configured&&!odSkip&&(cloud.status==='signedout'||(!cloud.answered&&!!tok.get()));
+  f.hidden=need;
+  if(!cloud.configured){c.innerHTML='';return}
+  if(cloud.status==='signedout'&&!odSkip){
+    c.innerHTML=`<div class="odc"><div class="odh"><span class="odi">${ic('cloud',26)}</span><div><b>Schritt 1 · Mit OneDrive verbinden</b><span>So sind deine Daten auf Handy und Desktop immer gleich. Hast du die App schon auf einem anderen Gerät eingerichtet, werden deine Daten danach automatisch geladen.</span></div></div>
+    <ol class="ods"><li><span><b>Verbinden</b> – Anmeldung bei Microsoft</span></li><li><span><b>Passwort</b> – neu festlegen oder vorhandenes eingeben</span></li><li><span><b>Fertig</b> – deine Daten werden abgeglichen</span></li></ol>
+    <button type="button" class="btn gold block odbtn" data-a="ms-login">${ic('cloud',20)} Mit OneDrive verbinden</button>
+    <button type="button" class="linkbtn" data-a="od-skip" style="display:block;margin:6px auto 0">Ohne OneDrive fortfahren (Daten nur auf diesem Gerät)</button></div>`;
+    if(st)st.hidden=true;return}
+  if(st)st.hidden=false;
+  if(!cloud.answered&&tok.get()){c.innerHTML=`<div class="odc"><div class="odh"><span class="spin"></span><div><b>Verbinde mit OneDrive …</b><span>Suche nach deinen Daten.</span></div></div></div>`;if(st)st.hidden=true;return}
+  if(cloud.status==='ok'){c.innerHTML=`<div class="odok">${ic('check',18)}<span><b>Mit OneDrive verbunden.</b> Dort liegen noch keine Daten – lege jetzt dein Passwort fest (Schritt 2).</span></div>`;if(st)st.hidden=true;return}
+  if(odSkip&&cloud.status==='signedout'){c.innerHTML=`<div class="odok warn">${ic('cloud',18)}<span>Ohne OneDrive – die Daten bleiben nur auf diesem Gerät. <button type="button" class="linkbtn" data-a="ms-login" style="padding:0">Doch verbinden</button></span></div>`;if(st)st.hidden=true;return}
+  c.innerHTML='';
+}
+function updSetupBtn(){odCard();const st=$('#syncst');if(st){st.className='syncst '+(cloud.status==='ok'?'ok':(cloud.answered?'warn':''));st.innerHTML=!cloud.answered?'<span class="spin"></span><span>Suche in deinem OneDrive nach vorhandenen Daten …</span>':cloud.status==='ok'?ic('cloud',18)+'<span>OneDrive verbunden – dort liegen noch keine Daten. Du richtest die App zum ersten Mal ein.</span>':!cloud.configured?ic('cloud',18)+'<span><b>OneDrive ist noch nicht eingerichtet</b> (Client-ID in config.js fehlt). Die Daten bleiben vorerst nur auf diesem Gerät.</span>':cloud.status==='signedout'?ic('cloud',18)+'<span><b>OneDrive ist nicht verbunden.</b> Die Daten bleiben nur auf diesem Gerät.</span>':ic('cloud',18)+'<span><b>OneDrive ist gerade nicht erreichbar.</b> Prüfe die Internetverbindung und lade die Seite neu.</span>'}
   const b=$('#subtn');if(!b)return;if(!cloud.answered){b.disabled=true;b.innerHTML='<span class="spin"></span> Suche nach synchronisierten Daten …'}else{b.disabled=false;b.textContent='Weiter'}}
 async function setup(){
   const p1=$('#pw1').value,p2=$('#pw2').value,err=$('#suerr'),mode=$('#suf').st.value;err.textContent='';
@@ -908,6 +994,7 @@ function enter(){
   $('#gate').hidden=true;$('#main').hidden=false;delete $('#gate').dataset.ready;gateMode=null;$('#gate').innerHTML='';
   const now=new Date();view.m=(S.activeYear===now.getFullYear())?now.getMonth():0;
   lastAct=Date.now();conflict=false;render();if(toastLater){toast(toastLater);toastLater=null}
+  if(genRecurring()){touch();render()}
   setTimeout(autoPay,1200);
   if(cloud.remote)onRemote(false);
 }
@@ -977,7 +1064,7 @@ function vMonth(){
 function txRow(t){
   const c=catMap[t.catId],ty=typeOf(t.catId),inc=ty?.kind==='income';
   return `<div class="tx ${t.paid?'paid':''}" data-a="edit-tx" data-id="${esc(t.id)}"><button class="chk ${t.paid?'on':''}" data-a="paid" data-id="${esc(t.id)}" aria-label="${t.paid?'Als offen markieren':'Als bezahlt markieren'}"><span>${ic('check',15)}</span></button>
-   <div class="t"><b>${esc(t.desc||c?.name||'Buchung')}</b><small><i class="dot" style="background:${ty?.color||'#666'}"></i>${esc(c?.name||'Ohne Kategorie')}${t.date?' · '+fmtDate(t.date):''}${t.src?` · <span class="srcb">${esc(t.src==='TARGOBANK'?'Targo':t.src)}</span>`:''}</small></div>
+   <div class="t"><b>${esc(t.desc||c?.name||'Buchung')}</b><small><i class="dot" style="background:${ty?.color||'#666'}"></i>${esc(c?.name||'Ohne Kategorie')}${t.date?' · '+fmtDate(t.date):''}${t.rid?` · <span class="rsym" title="Wiederkehrend">${ic('repeat',12)}</span>`:''}${t.src?` · <span class="srcb">${esc(t.src==='TARGOBANK'?'Targo':t.src)}</span>`:''}</small></div>
    <div class="amt num ${inc?'in':''}">${inc?'+':'−'}${money(Math.abs(t.amount)).replace('-','')}</div></div>`;
 }
 function vTx(){
@@ -990,8 +1077,8 @@ function vTx(){
   const paidL=list.filter(t=>t.paid).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const sum=l=>l.reduce((s,t)=>s+(isInc(t.catId)?t.amount:-t.amount),0);
   const F=[['all','Alle'],['open','Offen'],['paid','Bezahlt'],['in','Einnahmen'],['out','Ausgaben']];
-  return `<div class="tools"><label class="search">${ic('search',18)}<input class="inp" id="q" type="search" placeholder="Suchen …" value="${esc(view.q)}" aria-label="Buchungen durchsuchen"></label>
-   <button class="btn" data-a="bank-imp">${ic('up',18)} Bank-Import</button>${view.m>0?`<button class="btn" data-a="copyprev">${ic('repeat',18)} Aus ${MSHORT[view.m-1]} übernehmen</button>`:''}</div>
+  return `<div class="tools"><label class="search">${ic('search',18)}<input class="inp" id="q" type="search" placeholder="Suchen …" value="${esc(view.q)}" aria-label="Buchungen durchsuchen"></label></div>
+   <div class="qacts"><button class="btn" data-a="bank-imp">${ic('up',18)} Bank-Import</button><button class="btn" data-a="add-recur-tx">${ic('repeat',18)} Wiederkehrend</button>${view.m>0?`<button class="btn" data-a="copyprev">${ic('copy',18)} Aus ${MSHORT[view.m-1]} übernehmen</button>`:''}</div>
    <div class="chips">${F.map(f=>`<button class="chip ${view.filter===f[0]?'on':''}" data-a="filter" data-v="${f[0]}">${f[1]}</button>`).join('')}</div>
    <div class="sumline"><span>Einnahmen <b class="num">${money(r.inc)}</b></span><span>Ausgaben <b class="num">${money(r.exp)}</b></span><span>Saldo <b class="num">${money(r.inc-r.exp)}</b></span></div>
    ${!list.length?`<div><div class="empty">${mo.tx.length?'Keine Treffer für diesen Filter.':`Noch keine Buchungen im ${MONTHS[view.m]}. Tippe auf <b>+</b> oder übernimm die Buchungen aus dem Vormonat.`}</div></div>`:''}
@@ -1001,30 +1088,72 @@ function vTx(){
 function catOptions(sel,kind){
   return S.types.filter(t=>kind==='in'?t.kind==='income':t.kind!=='income').map(t=>{const cs=S.cats.filter(c=>c.typeId===t.id);return cs.length?`<optgroup label="${esc(t.name)}">${cs.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')}</optgroup>`:''}).join('');
 }
-function txSheet(tx,kind){
+function txSheet(tx,kind,preFreq){
   const isNew=!tx;tx=tx||{id:null,date:'',desc:'',amount:'',catId:null,paid:false};
+  const rule=tx.rid?(S.recur||[]).find(r=>r.id===tx.rid):null;
   let k=tx.catId?(isInc(tx.catId)?'in':'out'):(kind||'out');
-  openSheet(`<h3>${isNew?'Neue Buchung':'Buchung bearbeiten'}<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3>
+  const f0=rule?rule.freq:(preFreq||'none');
+  openSheet(`<h3>${isNew?(f0!=='none'?'Neue wiederkehrende Buchung':'Neue Buchung'):'Buchung bearbeiten'}<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3>
+  ${rule?`<div class="rbadge">${ic('repeat',16)}<span>Teil einer Serie: ${esc(freqLabel(rule.freq))} ab ${fmtDate(rule.start)}${rule.start.slice(2,4)}${rule.end?' bis '+fmtDate(rule.end)+rule.end.slice(2,4):''}</span></div>`:''}
   <form id="txf"><div class="seg"><button type="button" data-k="out" class="${k==='out'?'on':''}">Ausgabe</button><button type="button" data-k="in" class="${k==='in'?'on in':''}">Einnahme</button></div>
   <label class="field"><span>Betrag in €</span><input class="inp amtin num" id="f-amt" inputmode="decimal" placeholder="0,00" value="${esc(amtStr(tx.amount))}" autofocus required></label>
   <label class="field"><span>Beschreibung</span><input class="inp" id="f-desc" value="${esc(tx.desc)}" placeholder="z. B. Miete, Supermarkt …" maxlength="80"></label>
   <label class="field"><span>Kategorie</span><select class="inp" id="f-cat">${catOptions(tx.catId,k)}</select></label>
   <div class="pair"><label class="field"><span>Monat</span><select class="inp" id="f-mon">${MONTHS.map((n,i)=>`<option value="${i}" ${i===view.m?'selected':''}>${n}</option>`).join('')}</select></label>
   <label class="field"><span>Datum</span><input class="inp" type="date" id="f-date" value="${esc(tx.date)}"></label></div>
+  <div class="pair"><label class="field"><span>Wiederholen</span><select class="inp" id="f-rep">${FREQS.map(f=>`<option value="${f[0]}" ${f[0]===f0?'selected':''}>${f[1]}</option>`).join('')}</select></label>
+  <label class="field" id="f-endw" ${f0==='none'?'hidden':''}><span>Endet am (optional)</span><input class="inp" type="date" id="f-end" value="${esc(rule?.end||'')}"></label></div>
   <label class="sw"><span>Bereits bezahlt</span><input type="checkbox" id="f-paid" ${tx.paid?'checked':''}></label><p class="hint" id="f-hint" style="margin:6px 2px 0"></p>
   <div class="err" id="f-err"></div>
   <div class="btns">${isNew?'':`<button type="button" class="btn danger" data-a="del-tx" data-id="${esc(tx.id)}">${ic('trash',18)} Löschen</button>`}<button class="btn gold">Speichern</button></div></form>`,s=>{
-    s.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{k=b.dataset.k;s.querySelectorAll('.seg button').forEach(x=>x.className=x.dataset.k===k?('on'+(k==='in'?' in':'')):'');s.querySelector('#f-cat').innerHTML=catOptions(null,k)}));
-    s.querySelector('#f-paid').addEventListener('change',e=>{const d=s.querySelector('#f-date');if(e.target.checked&&!d.value)d.value=todayStr()});
-    s.querySelector('#f-date').addEventListener('change',e=>{const v=e.target.value;if(v)s.querySelector('#f-paid').checked=v<=todayStr();const h=s.querySelector('#f-hint');if(h)h.textContent=v?(v<=todayStr()?'Datum heute oder vergangen – als bezahlt markiert.':'Datum in der Zukunft – wird an diesem Tag automatisch als bezahlt markiert.'):''});
-    s.querySelector('#txf').addEventListener('submit',e=>{e.preventDefault();
-      const a=parseAmt(s.querySelector('#f-amt').value);if(!isFinite(a)||a===0){s.querySelector('#f-err').textContent='Bitte einen gültigen Betrag eingeben.';return}
-      const catId=s.querySelector('#f-cat').value;if(!catId){s.querySelector('#f-err').textContent='Bitte eine Kategorie wählen.';return}
-      const m=Number(s.querySelector('#f-mon').value);const prevCat=tx.catId;const rec={...(isNew?{}:tx),id:tx.id||uid(),amount:round2(Math.abs(a)),desc:s.querySelector('#f-desc').value.trim(),catId,date:s.querySelector('#f-date').value,paid:s.querySelector('#f-paid').checked};if(!rec.paid&&rec.date&&rec.date<=todayStr())rec.keepOpen=true;else delete rec.keepOpen;
+    const q=x=>s.querySelector(x);
+    s.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{k=b.dataset.k;s.querySelectorAll('.seg button').forEach(x=>x.className=x.dataset.k===k?('on'+(k==='in'?' in':'')):'');q('#f-cat').innerHTML=catOptions(null,k)}));
+    q('#f-paid').addEventListener('change',e=>{const d=q('#f-date');if(e.target.checked&&!d.value)d.value=todayStr()});
+    const hint=()=>{const v=q('#f-date').value,rp=q('#f-rep').value!=='none';q('#f-hint').textContent=rp&&!v?'Für eine Wiederholung bitte das erste Datum wählen.':v?(v<=todayStr()?'Datum heute oder vergangen – als bezahlt markiert.':'Datum in der Zukunft – wird an diesem Tag automatisch als bezahlt markiert.')+(rp?' Die weiteren Termine trägt die App selbst ein.':''):''};
+    const autoDate=()=>{if(q('#f-rep').value!=='none'&&!q('#f-date').value){const m=Number(q('#f-mon').value),td=todayStr();const v=(Number(td.slice(0,4))===S.activeYear&&Number(td.slice(5,7))-1===m)?td:`${S.activeYear}-${pad(m+1)}-01`;q('#f-date').value=v;q('#f-paid').checked=v<=td}};
+    q('#f-date').addEventListener('change',e=>{const v=e.target.value;if(v){q('#f-paid').checked=v<=todayStr();if(Number(v.slice(0,4))===S.activeYear)q('#f-mon').value=Number(v.slice(5,7))-1}hint()});
+    q('#f-rep').addEventListener('change',e=>{q('#f-endw').hidden=e.target.value==='none';autoDate();hint()});
+    q('#txf').addEventListener('submit',async e=>{e.preventDefault();
+      const a=parseAmt(q('#f-amt').value);if(!isFinite(a)||a===0){q('#f-err').textContent='Bitte einen gültigen Betrag eingeben.';return}
+      const catId=q('#f-cat').value;if(!catId){q('#f-err').textContent='Bitte eine Kategorie wählen.';return}
+      const freq=q('#f-rep').value,end=q('#f-end').value||null,date=q('#f-date').value;
+      if(freq!=='none'&&!date){q('#f-err').textContent='Für eine Wiederholung bitte ein Datum wählen.';return}
+      if(freq!=='none'&&end&&end<date){q('#f-err').textContent='Das Enddatum liegt vor dem Datum.';return}
+      const m=Number(q('#f-mon').value);const prevCat=tx.catId;
+      const rec={...(isNew?{}:tx),id:tx.id||uid(),amount:round2(Math.abs(a)),desc:q('#f-desc').value.trim(),catId,date,paid:q('#f-paid').checked};
+      if(!rec.paid&&rec.date&&rec.date<=todayStr())rec.keepOpen=true;else delete rec.keepOpen;
       if(rec.cp&&prevCat&&prevCat!==rec.catId)learnRule({name:rec.cp,purpose:rec.note||''},rec.catId);
-      for(const mo of Y().months){const i=mo.tx.findIndex(t=>t.id===rec.id);if(i>=0)mo.tx.splice(i,1)}
-      Y().months[m].tx.push(rec);touch();closeSheet();render();toast(isNew?'Buchung gespeichert':'Änderung gespeichert');
+      const put=()=>{removeTxWhere(t=>t.id===rec.id);const y=rec.date?Number(rec.date.slice(0,4)):S.activeYear;if(y!==S.activeYear&&placeTx(rec))return;Y().months[rec.date&&y===S.activeYear?Number(rec.date.slice(5,7))-1:m].tx.push(rec)};
+      let msg=isNew?'Buchung gespeichert':'Änderung gespeichert';
+      if(!rule){
+        if(freq==='none'){put()}
+        else{const r={id:'r'+uid(),desc:rec.desc,amount:rec.amount,catId,freq,start:date,end,skip:[]};S.recur.push(r);rec.rid=r.id;rec.rdate=date;put();const n=genRecurring();msg=`Wiederkehrend angelegt – ${n+1} Termine eingetragen`}
+      }else{
+        const fieldsCh=rec.amount!==tx.amount||rec.desc!==tx.desc||rec.catId!==tx.catId;
+        const seriesCh=freq!==rule.freq||(end||null)!==(rule.end||null)||(date!==tx.date&&freq!=='none');
+        if(freq==='none'){
+          closeSheet();const sc=await askScope('Wiederholung beenden?','Diese Buchung bleibt als letzte der Serie erhalten. Alle späteren offenen Termine werden entfernt.','Abbrechen','Serie hier beenden');if(sc!=='future')return;
+          rule.end=tx.rdate||tx.date;removeTxWhere(t=>t.rid===rule.id&&!t.paid&&(t.rdate||t.date)>(tx.rdate||tx.date)&&t.id!==rec.id);delete rec.rid;delete rec.rdate;put();msg='Serie beendet';
+        }else if(!fieldsCh&&!seriesCh){put()}
+        else{
+          closeSheet();const sc=await askScope('Serie ändern','Soll die Änderung nur für diese Buchung gelten oder auch für alle folgenden offenen Termine?');if(!sc)return;
+          if(sc==='one'){put();msg='Nur diese Buchung geändert'}
+          else if(seriesCh){
+            const cut=tx.rdate||tx.date;rule.end=addDays(cut,-1);
+            removeTxWhere(t=>t.rid===rule.id&&!t.paid&&(t.rdate||t.date)>=cut&&t.id!==rec.id);
+            const r={id:'r'+uid(),desc:rec.desc,amount:rec.amount,catId,freq,start:date,end,skip:[]};S.recur.push(r);rec.rid=r.id;rec.rdate=date;put();
+            if(rule.end<rule.start)S.recur=S.recur.filter(x=>x.id!==rule.id);
+            genRecurring();msg='Serie ab hier geändert';
+          }else{
+            Object.assign(rule,{desc:rec.desc,amount:rec.amount,catId});
+            const cut=tx.rdate||tx.date;for(const [t] of allTx())if(t.rid===rule.id&&!t.paid&&(t.rdate||t.date)>=cut&&t.id!==rec.id)Object.assign(t,{desc:rec.desc,amount:rec.amount,catId});
+            put();msg='Diese und alle folgenden geändert';
+          }
+        }
+      }
+      touch();closeSheet();render();toast(msg);if(freq!=='none')setTimeout(autoPay,300);
     });
+    autoDate();hint();
   });
 }
 function findTx(id){for(const mo of Y().months){const t=mo.tx.find(t=>t.id===id);if(t)return [t,mo]}return [null,null]}
@@ -1111,6 +1240,7 @@ function vMore(){
    <div class="srow"><div class="t"><b>Neues Jahr anlegen</b><small>Übernimmt Budgets und Endsaldo von ${Math.max(...Object.keys(S.years).map(Number))}</small></div><button class="btn" data-a="new-year">${ic('plus',18)} ${Math.max(...Object.keys(S.years).map(Number))+1}</button></div>
    <div class="srow"><div class="t"><b>Alle Daten löschen</b><small>Auf diesem Gerät und in OneDrive</small></div><button class="btn danger" data-a="wipe">Löschen</button></div>
   </section>
+  ${vRecur()}
   <section class="card span2" style="grid-column:1/-1"><h2>Kategorien <button class="btn" data-a="add-cat">${ic('plus',18)} Kategorie</button></h2><div class="catl" style="columns:280px;column-gap:28px">${catsHtml}</div></section>
   </div>`;
 }
@@ -1119,9 +1249,13 @@ function amountSheet(title,text,val,extraBtn){return new Promise(res=>{sheetReso
 
 /* ---------- Aktionen ---------- */
 const ACT={
+  'od-skip':()=>{odSkip=true;updSetupBtn();setTimeout(()=>$('#pw1')?.focus(),50)},
   'ms-login':()=>{sessionStorage.removeItem('fp.silentTried');msLogin(false)},
   'ms-logout':async()=>{if(!await ask('OneDrive trennen?','Die Daten bleiben auf diesem Gerät und in OneDrive erhalten. Änderungen werden aber nicht mehr abgeglichen, bis du wieder verbindest.','Trennen'))return;tok.del();setSync('signedout');render()},
   'sync-now':()=>syncNow(true),
+  'add-recur':()=>recurSheet(null),
+  'edit-recur':b=>{const r=(S.recur||[]).find(x=>x.id===b.dataset.id);r&&recurSheet(r)},
+  'add-recur-tx':()=>txSheet(null,'out','m1'),
   'bank-imp':()=>bankImport(),
   'use-remote':async()=>{if(!await ask('Synchronisierte Daten laden?','Die Daten auf diesem Gerät werden durch die Daten aus deinem OneDrive ersetzt. Danach entsperrst du mit dem Passwort, das du dort festgelegt hast.','Laden und entsperren',true))return;local.del();S=null;KEY=null;conflict=false;$('#view').innerHTML='';gateMode=null;delete $('#gate').dataset.ready;showGate()},
   'ob-add':b=>{const l=b.previousElementSibling;l.insertAdjacentHTML('beforeend',window.__obRow('',b.dataset.t));l.lastElementChild.querySelector('.inp').focus()},
@@ -1133,11 +1267,15 @@ const ACT={
   add:()=>txSheet(null,'out'),
   'edit-tx':b=>{const [t]=findTx(b.dataset.id);t&&txSheet(t)},
   paid:b=>{const [t]=findTx(b.dataset.id);if(!t)return;t.paid=!t.paid;if(t.paid&&!t.date)t.date=todayStr();if(!t.paid&&t.date&&t.date<=todayStr())t.keepOpen=true;else delete t.keepOpen;touch();render();toast(t.paid?'Als bezahlt markiert':'Wieder offen')},
-  'del-tx':async b=>{const id=b.dataset.id;closeSheet();if(!await ask('Buchung löschen?','Das lässt sich nicht rückgängig machen.','Löschen',true))return;const [t,mo]=findTx(id);if(mo){mo.tx.splice(mo.tx.indexOf(t),1);touch();render();toast('Buchung gelöscht')}},
+  'del-tx':async b=>{const id=b.dataset.id;closeSheet();const [t,mo]=findTx(id);if(!t)return;const rule=t.rid?(S.recur||[]).find(r=>r.id===t.rid):null;
+    if(rule){const sc=await askScope('Wiederkehrende Buchung löschen','Nur diesen Termin löschen oder diesen und alle folgenden?','Nur diesen Termin','Diesen und alle folgenden');if(!sc)return;const od=t.rdate||t.date;
+      if(sc==='one'){rule.skip=[...(rule.skip||[]),od];removeTxWhere(x=>x.id===id)}else{rule.end=addDays(od,-1);removeTxWhere(x=>x.id===id||(x.rid===rule.id&&!x.paid&&(x.rdate||x.date)>=od));if(rule.end<rule.start)S.recur=S.recur.filter(x=>x.id!==rule.id)}
+      touch();render();toast(sc==='one'?'Termin gelöscht':'Serie ab hier beendet');return}
+    if(!await ask('Buchung löschen?','Das lässt sich nicht rückgängig machen.','Löschen',true))return;mo.tx.splice(mo.tx.indexOf(t),1);touch();render();toast('Buchung gelöscht')},
   filter:b=>{view.filter=b.dataset.v;render()},
-  copyprev:async()=>{const pm=(view.m+11)%12;if(view.m===0)return toast('Für Januar gibt es keinen Vormonat in diesem Jahr.');const src=Y().months[pm],dst=Y().months[view.m];if(!src.tx.length)return toast(`Im ${MONTHS[pm]} gibt es keine Buchungen.`);
-    if(!await ask(`Buchungen aus ${MONTHS[pm]} übernehmen?`,`${src.tx.length} Buchungen werden als offen in den ${MONTHS[view.m]} kopiert${dst.tx.length?` (zusätzlich zu den ${dst.tx.length} vorhandenen)`:''}. Leere Planwerte werden ebenfalls übernommen.`,'Übernehmen'))return;
-    for(const t of src.tx){const {bk,src:_s,cp,note,keepOpen,...rest}=t;dst.tx.push({...rest,id:uid(),paid:false,date:''})}for(const [k,v] of Object.entries(src.bud))if(dst.bud[k]==null)dst.bud[k]=v;touch();render();toast(`${src.tx.length} Buchungen übernommen`)},
+  copyprev:async()=>{const pm=(view.m+11)%12;if(view.m===0)return toast('Für Januar gibt es keinen Vormonat in diesem Jahr.');const src=Y().months[pm],dst=Y().months[view.m];const one=src.tx.filter(t=>!t.rid);if(!one.length)return toast(src.tx.length?'Im Vormonat gibt es nur wiederkehrende Buchungen – die sind hier schon eingetragen.':`Im ${MONTHS[pm]} gibt es keine Buchungen.`);
+    if(!await ask(`Buchungen aus ${MONTHS[pm]} übernehmen?`,`${one.length} einmalige Buchungen werden als offen in den ${MONTHS[view.m]} kopiert (wiederkehrende sind schon eingetragen)${dst.tx.length?` (zusätzlich zu den ${dst.tx.length} vorhandenen)`:''}. Leere Planwerte werden ebenfalls übernommen.`,'Übernehmen'))return;
+    for(const t of src.tx){if(t.rid)continue;const {bk,src:_s,cp,note,keepOpen,...rest}=t;dst.tx.push({...rest,id:uid(),paid:false,date:''})}for(const [k,v] of Object.entries(src.bud))if(dst.bud[k]==null)dst.bud[k]=v;touch();render();toast(`${one.length} Buchungen übernommen`)},
   'edit-start':async()=>{const r=stats(view.m);if(view.m===0){const v=await amountSheet('Startsaldo Januar','Kontostand am 1. Januar '+S.activeYear,Y().start);if(v===false)return;Y().start=v}else{const mo=Y().months[view.m];const v=await amountSheet('Startsaldo '+MONTHS[view.m],'Normalerweise automatisch aus dem Monatsende des Vormonats ('+money(stats(view.m-1).end)+'). Hier kannst du ihn mit dem echten Kontostand überschreiben.',mo.startOv??r.start,'Automatisch');if(v===false)return;mo.startOv=v==='auto'?null:v}touch();render()},
   'edit-ystart':async()=>{const v=await amountSheet('Startsaldo '+S.activeYear,'Kontostand am 1. Januar',Y().start);if(v===false)return;Y().start=v;touch();render()},
   'edit-bud':b=>budSheet(b.dataset.id),
@@ -1158,14 +1296,14 @@ const ACT={
   'imp-backup':async()=>{const f=await pickFile('.json,application/json');if(!f)return;try{const v=JSON.parse(await f.text());if(!isVault(v))throw 0;const pw=await askPw('Backup entsperren','Passwort, mit dem das Backup erstellt wurde:');if(!pw)return;const st=await open(v,await deriveKey(pw,unb64(v.salt),v.iter||ITER));
     if(!await ask('Daten ersetzen?','Alle aktuellen Daten werden durch das Backup ersetzt. Dein aktuelles Passwort bleibt.','Ersetzen',true))return;S=st;migrate();touch();render();toast('Backup wiederhergestellt')}catch{toast('Backup konnte nicht geöffnet werden (Datei oder Passwort).')}},
   'imp-xlsx':async()=>{const f=await pickFile('.xlsx');if(!f)return;try{const imp=await importExcel(await f.arrayBuffer(),true);
-    if(!await ask(`Excel für ${imp.year} importieren?`,`${imp.txCount} Buchungen und alle Planwerte für ${imp.year} ersetzen die vorhandenen Daten dieses Jahres. Kategorien werden aus der Datei übernommen.`,'Importieren',true))return;applyImport(imp,false);migrate();touch();render();toast(`${imp.txCount} Buchungen importiert`)}catch(e){toast(e.message||'Import fehlgeschlagen')}},
+    if(!await ask(`Excel für ${imp.year} importieren?`,`${imp.txCount} Buchungen und alle Planwerte für ${imp.year} ersetzen die vorhandenen Daten dieses Jahres. Kategorien werden aus der Datei übernommen.`,'Importieren',true))return;applyImport(imp,false);migrate();genRecurring();touch();render();toast(`${imp.txCount} Buchungen importiert`)}catch(e){toast(e.message||'Import fehlgeschlagen')}},
   'exp-csv':async()=>{if(!await ask('Unverschlüsselt exportieren?','Die CSV-Datei enthält deine Buchungen im Klartext. Lege sie nicht in geteilten Ordnern ab.','Exportieren'))return;
     const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';const rows=[['Jahr','Monat','Datum','Beschreibung','Kategorie','Bereich','Art','Betrag','Bezahlt'].join(';')];
     for(const [y,yd] of Object.entries(S.years))yd.months.forEach((m,i)=>m.tx.forEach(t=>{const c=catMap[t.catId],ty=typeOf(t.catId);rows.push([y,MONTHS[i],t.date,q(t.desc),q(c?.name),q(ty?.name),ty?.kind==='income'?'Einnahme':'Ausgabe',amtStr(t.amount),t.paid?'ja':'nein'].join(';'))}));
     offerDownload(`Finanzplaner_${S.activeYear}.csv`,'﻿'+rows.join('\n'),'text/csv')},
   'new-year':async()=>{const last=Math.max(...Object.keys(S.years).map(Number)),ny=last+1;const end=yearStats(last).end;
     if(!await ask(`Jahr ${ny} anlegen?`,`Startsaldo wird ${money(end)} (Jahresende ${last}). Die Planwerte jedes Monats werden übernommen, Buchungen nicht.`,'Anlegen'))return;
-    S.years[ny]={start:round2(end),months:S.years[last].months.map(m=>({tx:[],bud:{...m.bud},startOv:null}))};S.activeYear=ny;view.m=0;touch();render();toast(`${ny} angelegt`)},
+    S.years[ny]={start:round2(end),months:S.years[last].months.map(m=>({tx:[],bud:{...m.bud},startOv:null}))};S.activeYear=ny;view.m=0;genRecurring();touch();render();toast(`${ny} angelegt`)},
   wipe:async()=>{if(!await ask('Wirklich alles löschen?','Alle Buchungen, Budgets und Kategorien werden auf diesem Gerät und in der OneDrive gelöscht. Exportiere vorher ein Backup, wenn du unsicher bist.','Endgültig löschen',true))return;
     local.del();if(tok.get()){try{await gfetch(`${GRAPH}:/${encodeURIComponent(CFG.fileName)}`,{method:'DELETE'})}catch{}}cloud.remote=null;cloud.etag=null;S=null;KEY=null;showGate()},
   'reset-device':async()=>{if(!await ask('Passwort vergessen','Ohne Passwort lassen sich die verschlüsselten Daten nicht öffnen – auch nicht von uns. Du kannst die Daten auf diesem Gerät entfernen und neu starten, z. B. mit deiner Excel-Datei. Die Datei in OneDrive bleibt bestehen, bis du neu einrichtest.','Auf diesem Gerät entfernen',true))return;local.del();if(cloud.remote){cloud.remote=null;cloud.answered=true}gateMode=null;delete $('#gate').dataset.ready;gateRefresh()}
@@ -1180,7 +1318,7 @@ if(!window.crypto?.subtle){$('#gate').innerHTML='<div class="gcard"><h1>Nicht un
 else{showGate();initCloud();
   if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker?.register('sw.js').catch(()=>{});
   navigator.storage?.persist?.().catch(()=>{});}
-if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='file:')window.__fp={stats:m=>stats(m),yearStats:()=>yearStats()};
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='file:')window.__fp={stats:m=>stats(m),yearStats:()=>yearStats(),txs:()=>Object.entries(S.years).flatMap(([y,yd])=>yd.months.flatMap((m,i)=>m.tx.map(t=>({y,m:i,desc:t.desc,amount:t.amount,date:t.date,rid:t.rid||null,paid:t.paid})))),rules:()=>S.recur};
 }
 </script>
 <style>
@@ -1200,7 +1338,10 @@ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='fi
 .bimp .bt b{display:block;font-weight:500;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bimp .bt small{color:var(--muted);font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bimp .ba{font-weight:600;font-size:14px}.bimp .ba.in{color:var(--green)}
 .bimp .bsel{grid-column:1/-1;height:40px;font-size:14px}.bimp .bplan{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:13px;color:var(--green)}
+.rsym{display:inline-flex;vertical-align:-2px;color:var(--gold2)}
+.rbadge{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--gold2);background:#17150f;border:1px solid rgba(212,175,55,.3);border-radius:12px;padding:10px 12px;margin:-4px 0 14px}
 .srcb{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(212,175,55,.12);color:var(--gold2)}
+.qacts{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px}.qacts .btn{min-height:38px;padding:0 12px;font-size:13.5px;flex:1 1 auto;gap:6px}
 .hint{font-size:12.5px;color:var(--dim);margin:10px 2px 0}
 .card .list{margin:0 -8px;border:0;background:transparent;border-radius:0}
 .card .tools{margin-top:-4px}
