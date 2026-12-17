@@ -1182,23 +1182,37 @@ function donut(parts,total,center){
   const segs=parts.filter(p=>p.v>0).map(p=>{const l=p.v/total*C;const s=`<circle r="${R}" cx="75" cy="75" fill="none" stroke="${p.c}" stroke-width="16" stroke-dasharray="${Math.max(0,l-1.5).toFixed(2)} ${(C-l+1.5).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 75 75)"/>`;off+=l;return s}).join('');
   return `<svg viewBox="0 0 150 150" role="img" aria-label="Verteilung"><circle r="${R}" cx="75" cy="75" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="16"/>${segs}<text x="75" y="72" text-anchor="middle" fill="#9C978B" font-size="10" font-family="Inter,system-ui,sans-serif">${esc(center[0])}</text><text x="75" y="90" text-anchor="middle" fill="#F3EFE4" font-size="15" font-family="Inter,system-ui,sans-serif" font-weight="600">${esc(center[1])}</text></svg>`;
 }
+function pairBars(rows,col){
+  const max=Math.max(1,...rows.flatMap(r=>[r.bud,r.act]));
+  return rows.length?`<div class="pbars">${rows.map(r=>{const over=!r.inc&&r.bud>0&&r.act>r.bud;return `<div class="pb"><div class="pbh"><span>${esc(r.n)}</span><span class="num">${money(r.act,{r:1})} <em>/ ${money(r.bud,{r:1})}</em></span></div>
+    <div class="pbb"><i class="p" style="width:${(r.bud/max*100).toFixed(1)}%;background:${col}"></i><i class="a" style="width:${(r.act/max*100).toFixed(1)}%;background:${over?'var(--bad)':col}"></i></div></div>`}).join('')}</div>
+    <div class="legend row"><span><i class="lp" style="background:${col}"></i> Plan</span><span><i class="la" style="background:${col}"></i> Ist</span></div>`:'<div class="empty">Noch keine Werte in diesem Monat.</div>';
+}
 function vMonth(){
   const r=stats(view.m),mo=Y().months[view.m];
   const types=S.types.filter(t=>t.kind!=='income');
   const expT=types.map(t=>({t,v:r.byType[t.id]||{bud:0,act:0}})).filter(x=>x.v.bud||x.v.act);
   const incC=S.cats.filter(c=>isInc(c.id)).map(c=>({c,v:r.byCat[c.id]||{bud:0,act:0}})).filter(x=>x.v.bud||x.v.act);
-  return `<div class="mgrid">
-  <div class="mcol">
-   <section class="hero"><div class="lbl">Kontostand jetzt · nur bezahlte Buchungen</div><div class="big num">${money(r.current)}</div>
-    <div class="row"><span>Monatsende <b class="num">${money(r.mEnd)}</b></span><span>Plan <b class="num">${money(r.planEnd)}</b></span><button class="pill" data-a="edit-start">Start ${money(r.pstart)} ${ic('pen',14)}</button>${Y().months[view.m].startOv!=null?`<span class="pill" title="Wird am 1. des Monats als Differenz im Vormonat gebucht">Kontostand vorgemerkt</span>`:''}${Math.abs(r.openPrev)>=0.01?`<span class="pill" title="Offene Buchungen aus früheren Monaten zählen hier nicht mit">Noch offen aus Vormonaten ${money(r.openPrev,{sign:1})}</span>`:''}</div></section>
-   <div class="kpis">
-    <div class="kpi in"><small>Einnahmen</small><b class="num">${money(r.inc,{r:1})}</b><span>Plan ${money(r.budInc,{r:1})}</span></div>
-    <div class="kpi out"><small>Ausgaben</small><b class="num">${money(r.exp,{r:1})}</b><span>Plan ${money(r.budExp,{r:1})}</span></div>
-    <div class="kpi"><small>Noch offen</small><b class="num">${money(r.openExp,{r:1})}</b><span>${r.openN} Buchung${r.openN===1?'':'en'}</span></div>
-   </div>
-   <section class="card"><h2>Einnahmen <small>Plan · Ist</small></h2>${incC.length?`<table class="t mini"><tbody>${incC.map(({c,v})=>`<tr><td>${esc(c.name)}</td><td class="num dim">${money(v.bud)}</td><td class="num">${money(v.act)}</td></tr>`).join('')}<tr class="tot"><td>Summe</td><td class="num dim">${money(r.budInc)}</td><td class="num" style="color:var(--green)">${money(r.inc)}</td></tr></tbody></table>`:'<div class="empty">Noch keine Einnahmen geplant oder gebucht.</div>'}</section>
-   <section class="card"><h2>Ausgaben nach Bereichen <small>Ist / Plan</small></h2><div class="bars">${expT.length?expT.map(x=>bar(x.t.name,x.v.act,x.v.bud)).join(''):'<div class="empty">Noch keine Ausgaben oder Budgets in diesem Monat.</div>'}</div></section>
+  const avail=Math.max(0,r.current),spentShare=(r.exp+avail)>0?Math.round(r.exp/(r.exp+avail)*100):0;
+  const sumB=expT.reduce((a,x)=>a+x.v.bud,0),sumA=expT.reduce((a,x)=>a+x.v.act,0);
+  const planned=mo.startOv!=null;
+  return `<div class="mk">
+   <div class="kpi mkstart"><small>Startsaldo</small><b class="num">${money(r.pstart)}</b><span>${Math.abs(r.openPrev)>=0.01?`Offen aus Vormonaten ${money(r.openPrev,{sign:1})}`:planned?'Kontostand vorgemerkt':'Kontostand am 1. '+MONTHS[view.m]}</span><button class="iconbtn mkedit" data-a="edit-start" aria-label="Kontostand am Monatsanfang ändern" title="Kontostand am 1. ${MONTHS[view.m]} ändern">${ic('pen',16)}</button></div>
+   <div class="kpi hero2"><small>Kontostand jetzt</small><b class="num">${money(r.current)}</b><span>nur bezahlte Buchungen</span></div>
+   <div class="kpi"><small>Erwarteter Kontostand</small><b class="num">${money(r.mEnd)}</b><span>Monatsende · Plan ${money(r.planEnd,{r:1})}</span></div>
+   <div class="kpi"><small>Noch nicht bezahlt</small><b class="num">${money(r.openExp,{r:1})}</b><span>${r.openN} Buchung${r.openN===1?'':'en'}${r.openInc?` · ${money(r.openInc,{r:1})} Einnahmen offen`:''}</span></div>
   </div>
+  <div class="mcharts">
+   <section class="card"><h2>Ausgaben &amp; Kontostand <small>${MONTHS[view.m]}</small></h2>${(r.exp+avail)>0?`<div class="donut v">${donut([{n:'Ausgaben',c:'#D4AF37',v:r.exp},{n:'Kontostand jetzt',c:'#3FB57A',v:avail}],r.exp+avail,['ausgegeben',S.prefs.hide?'•••':spentShare+' %'])}<div class="legend"><div><i style="background:#D4AF37"></i><span>Ausgaben</span><b class="num">${money(r.exp,{r:1})}</b></div><div><i style="background:#3FB57A"></i><span>Kontostand jetzt</span><b class="num">${money(r.current,{r:1})}</b></div></div></div>`:'<div class="empty">Noch keine Werte in diesem Monat.</div>'}</section>
+   <section class="card"><h2>Einnahmen <small>Plan · Ist</small></h2>${pairBars(incC.map(({c,v})=>({n:c.name,bud:v.bud,act:v.act,inc:1})),'#3FB57A')}</section>
+   <section class="card"><h2>Ausgaben <small>Plan · Ist je Bereich</small></h2>${pairBars(expT.map(({t,v})=>({n:t.name,bud:v.bud,act:v.act})),'#D4AF37')}</section>
+  </div>
+  <div class="grid two ystretch" style="margin-bottom:14px">
+   <section class="card"><h2>Einnahmen <small>Plan · Ist</small></h2>${incC.length?`<table class="t mini"><thead><tr><th>Kategorie</th><th>Plan</th><th>Ist</th></tr></thead><tbody>${incC.map(({c,v})=>`<tr><td>${esc(c.name)}</td><td class="num dim">${money(v.bud)}</td><td class="num">${money(v.act)}</td></tr>`).join('')}<tr class="tot"><td>Summe</td><td class="num dim">${money(r.budInc)}</td><td class="num" style="color:var(--green)">${money(r.inc)}</td></tr></tbody></table>`:'<div class="empty">Noch keine Einnahmen geplant oder gebucht.</div>'}
+   <div class="yfacts">${(()=>{const sav=S.types.filter(t=>t.kind==='savings').reduce((a,t)=>a+(r.byType[t.id]?.act||0),0);return [['Plan erreicht',r.budInc?Math.round(r.inc/r.budInc*100)+' %':'–'],['Noch erwartet',money(r.openInc,{r:1})],['Übrig nach Ausgaben',money(r.inc-r.exp,{r:1})],['Sparquote',r.inc?Math.round((r.inc-r.exp+sav)/r.inc*100)+' %':'–']].map(([k,v])=>`<div><small>${k}</small><b class="num">${v}</b></div>`).join('')})()}</div></section>
+   <section class="card"><h2>Ausgaben <small>Plan · Ist · Rest</small></h2>${expT.length?`<div class="scroll"><table class="t mini"><thead><tr><th>Bereich</th><th>Plan</th><th>Ist</th><th>Rest</th></tr></thead><tbody>${expT.map(({t,v})=>`<tr><td><i class="dot" style="background:${t.color};display:inline-block;margin-right:6px"></i>${esc(t.name)}</td><td class="num dim">${money(v.bud)}</td><td class="num">${money(v.act)}</td><td class="num" style="color:${v.bud-v.act<0?'var(--bad)':'var(--muted)'}">${money(v.bud-v.act)}</td></tr>`).join('')}<tr class="tot"><td>Summe</td><td class="num dim">${money(sumB)}</td><td class="num" style="color:var(--gold2)">${money(sumA)}</td><td class="num">${money(sumB-sumA)}</td></tr></tbody></table></div>`:'<div class="empty">Noch keine Ausgaben oder Budgets in diesem Monat.</div>'}</section>
+  </div>
+  <div class="mgrid2">
   <section class="card mcol scrollc"><h2>Buchungen <small>${mo.tx.length} im ${MONTHS[view.m]}</small></h2>${vTx()}</section>
   <section class="card mcol scrollc"><h2>Budget je Kategorie <span class="toggle"><button class="${view.budAll?'':'on'}" data-a="budall" data-v="0">Mit Werten</button><button class="${view.budAll?'on':''}" data-a="budall" data-v="1">Alle</button></span></h2>${budGroups(r)}<p class="hint">Ist / Budget · Tippe auf eine Kategorie, um ihr Budget zu ändern.</p></section>
   </div>`;
@@ -1572,6 +1586,23 @@ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='fi
 .rbadge{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--gold2);background:#17150f;border:1px solid rgba(212,175,55,.3);border-radius:12px;padding:10px 12px;margin:-4px 0 14px}
 .srcb{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(212,175,55,.12);color:var(--gold2)}
 .qacts{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px}.qacts .btn{min-height:38px;padding:0 12px;font-size:13.5px;flex:1 1 auto;gap:6px}
+.mk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+@media (min-width:760px){.mk{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.mk .kpi{position:relative;padding:16px}.mk .kpi b{font-size:clamp(19px,4.8vw,26px)}.mk .kpi span{white-space:normal}
+.mk .hero2{background:radial-gradient(130% 140% at 100% 0%,#1d4434 0%,#0f2a1f 45%,#101211 90%);border-color:var(--line)}.mk .hero2 b{color:var(--gold2)}.mk .hero2 small,.mk .hero2 span{color:#C9D7CE}
+.mkedit{position:absolute;top:6px;right:6px;width:36px;height:36px;color:var(--gold2)}
+.mcharts{display:grid;gap:14px;margin-bottom:14px}
+@media (max-width:600px){table.t.mini td,table.t.mini th{padding:8px 6px;font-size:13px}}
+.mgrid2{display:grid;gap:14px;align-items:start}@media (min-width:960px){.mgrid2{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+@media (min-width:960px){.grid.two.ystretch{align-items:stretch;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media (min-width:960px){.mcharts{grid-template-columns:minmax(0,.85fr) minmax(0,1fr) minmax(0,1.15fr)}}
+.mcharts>.card{display:flex;flex-direction:column}
+.mcharts .donut.v svg{width:140px;height:140px}
+.pbars{display:grid;gap:12px}
+.pbh{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;margin-bottom:5px}.pbh em{font-style:normal;color:var(--muted)}
+.pbb{display:grid;gap:3px}.pbb i{display:block;height:7px;border-radius:99px}.pbb i.p{opacity:.3}
+.legend.row i.lp,.legend.row i.la{display:inline-block;width:12px;height:7px;border-radius:9px;vertical-align:middle}.legend.row i.lp{opacity:.3}
+.legend.row{margin-top:auto;padding-top:12px}
 .y3{display:grid;gap:14px}
 .y3>.card,.ystretch>.card{display:flex;flex-direction:column}
 .y3>.card>.donut{align-content:start}
