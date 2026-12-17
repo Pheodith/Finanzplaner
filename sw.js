@@ -1,5 +1,5 @@
 /* Offline-Cache für die App-Dateien. Deine Finanzdaten werden hier NICHT gespeichert. */
-const CACHE = 'finanzplaner-v3';
+const CACHE = 'finanzplaner-v4';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   // Jede Datei einzeln – eine fehlende Datei verhindert nicht mehr die Installation
@@ -12,7 +12,7 @@ self.addEventListener('fetch', e => {
   if (url.search.includes('code=') || url.search.includes('error=')) return; // Anmelde-Rückkehr nicht cachen
   const fresh = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('index.html') || url.pathname.endsWith('config.js');
   if (fresh) {
-    e.respondWith(fetch(req).then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(req.mode === 'navigate' ? 'index.html' : req, c)); } return r; })
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(req.mode === 'navigate' ? 'index.html' : req, c)); } return r; })
       .catch(() => caches.match(req.mode === 'navigate' ? 'index.html' : req)));
   } else {
     e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); } return r; })));

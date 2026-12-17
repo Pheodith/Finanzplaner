@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0A0A0B">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="app-version" content="20261217-1607">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -105,6 +106,8 @@ select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50
 .odbtn{min-height:54px;font-size:16px}
 .odok{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#C9D7CE;padding:12px 14px;border-radius:12px;border:1px solid rgba(63,181,122,.3);background:rgba(63,181,122,.08);margin-bottom:14px}.odok .ic{color:var(--green);margin-top:1px}.odok b{color:var(--ink)}
 .odok.warn{border-color:rgba(212,175,55,.3);background:#17150f;color:#D8CFB4}.odok.warn .ic{color:var(--gold)}
+.updbar{position:fixed;left:50%;top:calc(12px + var(--safeT));transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:16px;background:#1b1810;border:1px solid var(--gold);box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:14px;max-width:calc(100vw - 24px)}
+.updbar .btn{min-height:40px;padding:0 14px;font-size:14px}
 .spin{width:18px;height:18px;border-radius:50%;border:2px solid rgba(212,175,55,.25);border-top-color:var(--gold);animation:sp 0.8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 </style>
@@ -376,6 +379,7 @@ async function open(vault,key){
 const isVault=v=>v&&v.app==='finanzplaner'&&typeof v.ct==='string'&&typeof v.salt==='string';
 
 /* ---------- Speicher: Gerät + OneDrive (nur verschlüsselte Datei) ---------- */
+const APP_VERSION=document.querySelector('meta[name=app-version]')?.content||'';
 const LKEY='finanzplaner.vault.v1';
 const local={get(){try{const s=localStorage.getItem(LKEY);return s?JSON.parse(s):null}catch{return null}},set(v){try{localStorage.setItem(LKEY,JSON.stringify(v));return true}catch{return false}},del(){try{localStorage.removeItem(LKEY)}catch{}}};
 const CFG=Object.assign({clientId:'',tenant:'consumers',fileName:'finanzplaner-daten.json'},window.FP_CONFIG||{});
@@ -1141,6 +1145,15 @@ function enter(){
   setTimeout(autoPay,1200);
   if(cloud.remote)onRemote(false);
 }
+let updShown=false;
+async function checkUpdate(){
+  if(updShown||!/^https?:$/.test(location.protocol))return;
+  try{navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{});
+    const t=await (await fetch('index.html',{cache:'no-store'})).text();const m=t.match(/<meta name="app-version" content="([^"]+)"/);
+    if(m&&m[1]!==APP_VERSION){updShown=true;const b=document.createElement('div');b.className='updbar';b.innerHTML=`<span>Eine neue Version der App ist da.</span><button class="btn gold" data-a="app-reload">Jetzt aktualisieren</button>`;document.body.appendChild(b)}}catch{}
+}
+setTimeout(checkUpdate,4000);setInterval(checkUpdate,30*60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
 function lock(){if(saveTimer)save();S=null;KEY=null;cache={};$('#view').innerHTML='';closeSheet();showGate()}
 
 /* ---------- Auto-Sperre ---------- */
@@ -1399,14 +1412,21 @@ function vYear(){
 }
 function vDetail(){
   const y=yearStats(),years=Object.keys(S.years).sort();
-  const mode=view.yMode,val=o=>o?(mode==='act'?o.act:o.bud):0;
-  const e0=v=>v?(S.prefs.hide?'•••':EUR0.format(v)):'<span style="color:var(--dim)">–</span>';
-  const detail=S.types.map(t=>{const cs=S.cats.filter(c=>c.typeId===t.id).filter(c=>y.ms.some(r=>val(r.byCat[c.id])));if(!cs.length)return '';
-    const trow=Array.from({length:12},(_,m)=>val(y.ms[m].byType[t.id]));
-    return `<tr class="grp"><td>${esc(t.name)}</td>${trow.map(v=>`<td class="num">${e0(v)}</td>`).join('')}<td class="num">${e0(trow.reduce((a,b)=>a+b,0))}</td></tr>`+cs.map(c=>{const r=Array.from({length:12},(_,m)=>val(y.ms[m].byCat[c.id]));return `<tr><td title="${esc(c.name)}">${esc(c.name)}</td>${r.map(v=>`<td class="num">${e0(v)}</td>`).join('')}<td class="num">${e0(r.reduce((a,b)=>a+b,0))}</td></tr>`}).join('')}).join('');
+  const f=v=>S.prefs.hide?'•••':EUR0.format(v);
+  const cell=(o,inc)=>{const a=o?.act||0,p=o?.bud||0;if(!a&&!p)return '<td class="dc"><span class="none">–</span></td>';
+    const over=!inc&&p>0&&a>p+0.005,under=inc&&p>0&&a<p-0.005,noplan=!p&&a;
+    return `<td class="dc ${over?'over':under?'under':''}"><b class="num">${a?f(a):'–'}</b><small class="num">${p?f(p):'ohne Plan'}</small></td>`};
+  const sumCell=(a,p,inc)=>{const d=a-p,bad=inc?d<-0.005:d>0.005;return `<td class="dc sum"><b class="num">${f(a)}</b><small class="num">${f(p)}</small></td><td class="dc diff"><b class="num" style="color:${!p&&!a?'var(--dim)':bad?'var(--bad)':'var(--green)'}">${d>0?'+':d<0?'−':''}${f(Math.abs(d))}</b></td>`};
+  const rows=S.types.map(t=>{const inc=t.kind==='income';const cs=S.cats.filter(c=>c.typeId===t.id).filter(c=>y.ms.some(r=>{const o=r.byCat[c.id];return o&&(o.act||o.bud)}));if(!cs.length)return '';
+    const tA=y.byType[t.id]?.act||0,tP=y.byType[t.id]?.bud||0;
+    return `<tr class="grp"><td>${esc(t.name)}</td>${y.ms.map(r=>cell(r.byType[t.id],inc)).join('')}${sumCell(tA,tP,inc)}</tr>`+cs.map(c=>`<tr><td title="${esc(c.name)}">${esc(c.name)}</td>${y.ms.map(r=>cell(r.byCat[c.id],inc)).join('')}${sumCell(y.byCat[c.id]?.act||0,y.byCat[c.id]?.bud||0,inc)}</tr>`).join('')}).join('');
+  const tot=(lab,a,p,inc)=>`<tr class="tot"><td>${lab}</td>${y.ms.map(r=>cell({act:inc?r.inc:r.exp,bud:inc?r.budInc:r.budExp},inc)).join('')}${sumCell(a,p,inc)}</tr>`;
   return `<div class="yhead"><h1>Details pro Monat ${S.activeYear}</h1>${years.length>1?`<select class="inp" style="width:auto" id="ysel" aria-label="Jahr">${years.map(x=>`<option ${Number(x)===S.activeYear?'selected':''}>${x}</option>`).join('')}</select>`:''}</div>
-  <section class="card" ><h2>Alle Kategorien je Monat <span class="toggle"><button class="${mode==='act'?'on':''}" data-a="ymode" data-v="act">Ist</button><button class="${mode==='bud'?'on':''}" data-a="ymode" data-v="bud">Plan</button></span></h2>
-   <div class="scroll"><table class="t"><thead><tr><th>Kategorie</th>${MSHORT.map(m=>`<th>${m}</th>`).join('')}<th>Summe</th></tr></thead><tbody>${detail||`<tr><td colspan="14" style="position:static">Keine Werte.</td></tr>`}</tbody></table></div></section>`;
+  <section class="card"><h2>Plan &amp; Ist je Kategorie <small class="dleg"><span><b>Ist</b> oben</span><span>Plan darunter</span><span><i class="lo"></i> über Plan</span><span><i class="lu"></i> Einnahmen unter Plan</span></small></h2>
+   <div class="scroll"><table class="t dtab"><thead><tr><th>Kategorie</th>${MSHORT.map(m=>`<th>${m}</th>`).join('')}<th>Jahr</th><th>Abw.</th></tr></thead><tbody>
+   ${rows||'<tr><td colspan="15" style="position:static">Keine Werte.</td></tr>'}
+   ${tot('Einnahmen gesamt',y.inc,y.budInc,true)}${tot('Ausgaben gesamt',y.exp,y.budExp,false)}
+   </tbody></table></div></section>`;
 }
 function drawYear(){
   const s=$('#ysvg');if(!s)return;const y=yearStats();
@@ -1444,6 +1464,7 @@ function vMore(){
    <div class="srow"><div class="t"><b>Bankumsätze importieren</b><small>CSV aus dem Online-Banking (DKB, TARGOBANK …)</small></div><button class="btn" data-a="bank-imp">${ic('up',18)} Import</button></div>
    <div class="srow"><div class="t"><b>Als CSV exportieren</b><small>Unverschlüsselt, für Excel</small></div><button class="btn" data-a="exp-csv">${ic('down',18)} CSV</button></div>
    <div class="srow"><div class="t"><b>Neues Jahr anlegen</b><small>Übernimmt Budgets und Endsaldo von ${Math.max(...Object.keys(S.years).map(Number))}</small></div><button class="btn" data-a="new-year">${ic('plus',18)} ${Math.max(...Object.keys(S.years).map(Number))+1}</button></div>
+   <div class="srow"><div class="t"><b>App-Version</b><small>${APP_VERSION}</small></div><button class="btn" data-a="app-reload">${ic('repeat',18)} Neu laden</button></div>
    <div class="srow"><div class="t"><b>Alle Daten löschen</b><small>Auf diesem Gerät und in OneDrive</small></div><button class="btn danger" data-a="wipe">Löschen</button></div>
   </section>
   ${vRecur()}
@@ -1482,6 +1503,7 @@ function amountSheet(title,text,val,extraBtn){return new Promise(res=>{sheetReso
 
 /* ---------- Aktionen ---------- */
 const ACT={
+  'app-reload':async()=>{try{const r=await navigator.serviceWorker?.getRegistration();await r?.update()}catch{}if(S&&saveTimer)await save();location.reload()},
   'od-skip':()=>{odSkip=true;updSetupBtn();setTimeout(()=>$('#pw1')?.focus(),50)},
   'ms-login':()=>{sessionStorage.removeItem('fp.silentTried');msLogin(false)},
   'ms-logout':async()=>{if(!await ask('OneDrive trennen?','Die Daten bleiben auf diesem Gerät und in OneDrive erhalten. Änderungen werden aber nicht mehr abgeglichen, bis du wieder verbindest.','Trennen'))return;tok.del();setSync('signedout');render()},
@@ -1610,6 +1632,15 @@ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='fi
 .card.mm{padding:14px 16px}.mmh{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}.mmh span{color:var(--ink);font-weight:500}
 .card.mm>b{display:block;font-weight:600;font-size:clamp(19px,4.6vw,24px);margin:4px 0 8px}
 .mmo{font-size:13px;color:var(--muted)}.mmo b{color:var(--ink);font-weight:600}.mmo span{color:var(--dim)}
+.dtab td.dc{vertical-align:top;line-height:1.2;padding-top:8px;padding-bottom:8px}
+.dtab td.dc b{display:block;font-weight:500;color:var(--ink)}.dtab td.dc small{display:block;font-size:11.5px;color:var(--dim);margin-top:2px}
+.dtab td.dc .none{color:var(--dim)}
+.dtab td.dc.over{background:rgba(226,125,102,.10)}.dtab td.dc.over b{color:var(--bad)}
+.dtab td.dc.under{background:rgba(212,175,55,.08)}
+.dtab tr.grp td.dc b{color:var(--gold2);font-weight:600}.dtab tr.grp td.dc.over b{color:var(--bad)}
+.dtab td.sum{border-left:1px solid var(--line)}.dtab td.sum b{font-weight:600}.dtab td.diff{vertical-align:top}
+.dtab tr.tot td{border-top:1px solid var(--line)}.dtab tr.tot td.dc b{font-weight:600}
+.dleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}.dleg b{color:var(--ink);font-weight:500}.dleg i{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin-right:3px}.dleg .lo{background:rgba(226,125,102,.45)}.dleg .lu{background:rgba(212,175,55,.35)}
 .mpct{white-space:nowrap;font-size:12px;font-weight:400;color:var(--muted);margin-left:8px;letter-spacing:0}
 .sbar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.06);margin-top:10px;gap:2px}.sbar i{display:block;height:100%}
 .slg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--muted)}.slg span{display:inline-flex;align-items:center;gap:5px}.slg i{width:8px;height:8px;border-radius:2px;display:inline-block}.slg b{font-weight:500;color:var(--ink)}
