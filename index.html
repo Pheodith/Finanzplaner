@@ -1194,17 +1194,17 @@ function vMonth(){
   const incParts=S.cats.filter(c=>isInc(c.id)).map((c,i)=>({n:c.name,c:['#3FB57A','#7FD3A4','#2E9E78','#A9C8AE','#5E8C76','#C9E8D2'][i%6],v:r.byCat[c.id]?.act||0}));
   const expParts=exT.map(t=>({n:t.name,c:t.color,v:r.byType[t.id]?.act||0}));
   const prog=(a,b,cls)=>{const p=b>0?Math.min(100,a/b*100):(a>0?100:0);return `<div class="track"><i class="${cls}" style="width:${p.toFixed(1)}%"></i></div>`};
-  const overE=r.budExp>0&&r.exp>r.budExp;
+  const overE=r.budExp>0&&r.exp>r.budExp;const oI=mo.tx.filter(t=>!t.paid&&isInc(t.catId)).length,oE=mo.tx.filter(t=>!t.paid&&!isInc(t.catId)).length;
   return `<section class="mhero">
    <div class="mh-main"><div class="mh-top"><div class="lbl">Kontostand jetzt</div><button class="pill mh-start" data-a="edit-start" title="Kontostand am 1. ${MONTHS[view.m]} anpassen">Start ${money(r.pstart)} ${ic('pen',14)}</button></div><div class="big num">${money(r.current)}</div>
-    <div class="mh-row"><span>Monatsende <b class="num">${money(r.mEnd,{r:1})}</b></span><span class="sep">·</span><span>Offen <b class="num">${money(r.openExp,{r:1})}</b> (${r.openN})</span></div>
+    <div class="mh-row"><span>Erwartet zum Monatsende <b class="num">${money(r.mEnd,{r:1})}</b></span></div>
     ${Math.abs(r.openPrev)>=0.01?`<div class="mh-note">Offen aus Vormonaten ${money(r.openPrev,{sign:1})} – nicht im Kontostand enthalten</div>`:mo.startOv!=null?'<div class="mh-note">Kontostand für den 1. vorgemerkt</div>':''}
    </div>
    <div class="mh-donut">${(r.exp+avail)>0?donut([{n:'Ausgaben',c:'#D4AF37',v:r.exp},{n:'Verfügbar',c:'#3FB57A',v:avail}],r.exp+avail,['ausgegeben',S.prefs.hide?'•••':spent+' %']):''}</div>
   </section>
   <div class="mmini">
-   <section class="card mm"><div class="mmh"><span>Einnahmen</span><small>Plan ${money(r.budInc,{r:1})}</small></div><b class="num" style="color:var(--green)">${money(r.inc,{r:1})}<small class="mpct">${r.budInc?Math.round(r.inc/r.budInc*100)+' %<span class="vp"> vom Plan</span>':''}</small></b>${prog(r.inc,r.budInc,'')}${stackBar(incParts,r.inc)}</section>
-   <section class="card mm"><div class="mmh"><span>Ausgaben</span><small>Plan ${money(r.budExp,{r:1})}</small></div><b class="num" style="color:${overE?'var(--bad)':'var(--gold2)'}">${money(r.exp,{r:1})}<small class="mpct">${r.budExp?Math.round(r.exp/r.budExp*100)+' %<span class="vp"> vom Plan</span>':''}</small></b>${prog(r.exp,r.budExp,overE?'over':(r.budExp&&r.exp>r.budExp*.9?'warn':'warn'))}${stackBar(expParts,r.exp)}</section>
+   <section class="card mm"><div class="mmh"><span>Einnahmen</span><small>Plan ${money(r.budInc,{r:1})}</small></div><b class="num" style="color:var(--green)">${money(r.inc,{r:1})}</b><div class="mmo">Offen <b class="num">${money(r.openInc,{r:1})}</b> <span>(${oI})</span></div></section>
+   <section class="card mm"><div class="mmh"><span>Ausgaben</span><small>Plan ${money(r.budExp,{r:1})}</small></div><b class="num" style="color:${overE?'var(--bad)':'var(--gold2)'}">${money(r.exp,{r:1})}</b><div class="mmo">Offen <b class="num">${money(r.openExp,{r:1})}</b> <span>(${oE})</span></div></section>
   </div>
   <div class="mgrid2">
    <section class="card mcol scrollc"><h2>Buchungen <small>${mo.tx.length} im ${MONTHS[view.m]}</small></h2>${vTx()}</section>
@@ -1599,6 +1599,7 @@ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='fi
 .mmini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .card.mm{padding:14px 16px}.mmh{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}.mmh span{color:var(--ink);font-weight:500}
 .card.mm>b{display:block;font-weight:600;font-size:clamp(19px,4.6vw,24px);margin:4px 0 8px}
+.mmo{font-size:13px;color:var(--muted)}.mmo b{color:var(--ink);font-weight:600}.mmo span{color:var(--dim)}
 .mpct{white-space:nowrap;font-size:12px;font-weight:400;color:var(--muted);margin-left:8px;letter-spacing:0}
 .sbar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.06);margin-top:10px;gap:2px}.sbar i{display:block;height:100%}
 .slg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--muted)}.slg span{display:inline-flex;align-items:center;gap:5px}.slg i{width:8px;height:8px;border-radius:2px;display:inline-block}.slg b{font-weight:500;color:var(--ink)}
