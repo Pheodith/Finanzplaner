@@ -125,7 +125,7 @@ select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50
 .sync.busy{background:var(--gold)}
 .sync.off{background:var(--dim)}
 #view{padding:18px 14px calc(110px + var(--safeB));max-width:1240px;margin:0 auto}
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(3,1fr);padding:6px 6px calc(6px + var(--safeB));background:rgba(12,12,14,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line2)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px calc(6px + var(--safeB));background:rgba(12,12,14,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line2)}
 .tab{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border:0;background:none;color:var(--dim);font-size:11px;border-radius:12px;min-height:52px}
 .tab.on{color:var(--gold)}
 .fab{position:fixed;right:18px;bottom:calc(84px + var(--safeB));z-index:21;width:58px;height:58px;border-radius:20px;border:0;display:grid;place-items:center;background:linear-gradient(160deg,#E6C866,#B98F26);color:#15110a;box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(236,211,138,.4) inset}
@@ -1151,14 +1151,14 @@ setInterval(()=>{if(S&&S.prefs.lock>0&&Date.now()-lastAct>S.prefs.lock*60000)loc
 
 /* ---------- Navigation & Rahmen ---------- */
 const view={tab:'month',m:0,filter:'all',q:'',budAll:false,yMode:'act',open:{}};
-const TABS=[['year','Jahr','chart'],['month','Monat','home'],['more','Mehr','cog']];
+const TABS=[['year','Jahr','chart'],['detail','Details','list'],['month','Monat','home'],['more','Mehr','cog']];
 function frame(){
   const tabs=TABS.map(t=>`<button class="tab ${view.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}">${ic(t[2],22)}<span>${t[1]}</span></button>`).join('');
   $('#tabs').innerHTML=tabs;
   $('#side').innerHTML=`<div class="brand">${MARK(30)}Finanzplaner</div>${tabs}<div class="foot">${ic('shield',16)}<span>Ende-zu-Ende verschlüsselt.<br>${esc(syncText())}</span></div>`;
   const monthly=view.tab==='month';
   $('#top').innerHTML=`<div class="brand">${MARK(26)}</div>
-   ${monthly?`<div class="msw"><button class="iconbtn" data-a="mprev" aria-label="Vorheriger Monat">${ic('left')}</button><button class="mpick" data-a="mpick" aria-label="Monat auswählen" title="Monat auswählen">${MONTHS[view.m]} ${S.activeYear}</button><button class="iconbtn" data-a="mnext" aria-label="Nächster Monat">${ic('right')}</button></div>`:`<div class="msw"><b>${view.tab==='year'?'Jahresübersicht':'Einstellungen'}</b></div>`}
+   ${monthly?`<div class="msw"><button class="iconbtn" data-a="mprev" aria-label="Vorheriger Monat">${ic('left')}</button><button class="mpick" data-a="mpick" aria-label="Monat auswählen" title="Monat auswählen">${MONTHS[view.m]} ${S.activeYear}</button><button class="iconbtn" data-a="mnext" aria-label="Nächster Monat">${ic('right')}</button></div>`:`<div class="msw"><b>${{year:'Jahresübersicht',detail:'Details pro Monat'}[view.tab]||'Einstellungen'}</b></div>`}
    <div class="acts"><span id="syncdot" class="sync" title=""></span><button class="iconbtn" data-a="hide" aria-label="Beträge verbergen">${ic(S.prefs.hide?'eyeoff':'eye')}</button><button class="iconbtn" data-a="lock" aria-label="Sperren">${ic('lock')}</button></div>`;
   setSync(cloud.status);
   $('#fab').innerHTML=ic('plus',26);$('#fab').hidden=view.tab!=='month';
@@ -1168,7 +1168,7 @@ function render(){
   if(!S)return;frame();if(yearRO){yearRO.disconnect();yearRO=null}
   const v=$('#view');v.classList.toggle('wide',view.tab==='month');
   const banner=conflict?`<div class="banner">${ic('cloud',18)}<span class="t"><b>In deinem OneDrive liegen andere Daten.</b> Dieses Gerät wurde separat eingerichtet. Lade die Daten aus OneDrive, damit Handy und Desktop wieder gleich sind (die Daten hier werden dabei ersetzt).</span><button class="btn gold" data-a="use-remote">Daten laden</button></div>`:'';
-  v.innerHTML=banner+({month:vMonth,year:vYear,more:vMore}[view.tab])();
+  v.innerHTML=banner+({month:vMonth,year:vYear,detail:vDetail,more:vMore}[view.tab])();
   if(view.tab==='year')drawYear();
 }
 
@@ -1395,7 +1395,17 @@ function vYear(){
    <section class="card"><h2>Ausgaben nach Bereich <small>Plan · Ist · Anteil</small></h2><div class="scroll"><table class="t"><thead><tr><th>Bereich</th><th>Plan</th><th>Ist</th><th>Anteil</th></tr></thead><tbody>${exTypes.map(({t,v})=>`<tr><td><i class="dot" style="background:${t.color};display:inline-block;margin-right:8px"></i>${esc(t.name)}</td><td class="num dim">${e2(v.bud)}</td><td class="num" ${v.bud&&v.act>v.bud?'style="color:var(--bad)"':''}>${e2(v.act)}</td><td class="num">${pct(v.act,y.exp)}</td></tr>`).join('')||'<tr><td colspan="4" style="position:static">Keine Werte.</td></tr>'}<tr class="tot"><td>Summe</td><td class="num dim">${e2(y.budExp)}</td><td class="num" style="color:var(--gold2)">${e2(y.exp)}</td><td></td></tr></tbody></table></div></section>
   </div>
   <section class="card" style="margin-top:14px"><h2>Ausgaben je Kategorie <small>Plan und Ist im Jahr</small></h2>${exCats.length?`<div class="ycats"><div class="scroll">${catTable(exCats.slice(0,half))}</div>${exCats.length>1?`<div class="scroll">${catTable(exCats.slice(half))}</div>`:''}</div>`:'<div class="empty">Noch keine Ausgaben oder Budgets.</div>'}</section>
-  <section class="card" style="margin-top:14px"><h2>Detail pro Monat <span class="toggle"><button class="${mode==='act'?'on':''}" data-a="ymode" data-v="act">Ist</button><button class="${mode==='bud'?'on':''}" data-a="ymode" data-v="bud">Plan</button></span></h2>
+`;
+}
+function vDetail(){
+  const y=yearStats(),years=Object.keys(S.years).sort();
+  const mode=view.yMode,val=o=>o?(mode==='act'?o.act:o.bud):0;
+  const e0=v=>v?(S.prefs.hide?'•••':EUR0.format(v)):'<span style="color:var(--dim)">–</span>';
+  const detail=S.types.map(t=>{const cs=S.cats.filter(c=>c.typeId===t.id).filter(c=>y.ms.some(r=>val(r.byCat[c.id])));if(!cs.length)return '';
+    const trow=Array.from({length:12},(_,m)=>val(y.ms[m].byType[t.id]));
+    return `<tr class="grp"><td>${esc(t.name)}</td>${trow.map(v=>`<td class="num">${e0(v)}</td>`).join('')}<td class="num">${e0(trow.reduce((a,b)=>a+b,0))}</td></tr>`+cs.map(c=>{const r=Array.from({length:12},(_,m)=>val(y.ms[m].byCat[c.id]));return `<tr><td title="${esc(c.name)}">${esc(c.name)}</td>${r.map(v=>`<td class="num">${e0(v)}</td>`).join('')}<td class="num">${e0(r.reduce((a,b)=>a+b,0))}</td></tr>`}).join('')}).join('');
+  return `<div class="yhead"><h1>Details pro Monat ${S.activeYear}</h1>${years.length>1?`<select class="inp" style="width:auto" id="ysel" aria-label="Jahr">${years.map(x=>`<option ${Number(x)===S.activeYear?'selected':''}>${x}</option>`).join('')}</select>`:''}</div>
+  <section class="card" ><h2>Alle Kategorien je Monat <span class="toggle"><button class="${mode==='act'?'on':''}" data-a="ymode" data-v="act">Ist</button><button class="${mode==='bud'?'on':''}" data-a="ymode" data-v="bud">Plan</button></span></h2>
    <div class="scroll"><table class="t"><thead><tr><th>Kategorie</th>${MSHORT.map(m=>`<th>${m}</th>`).join('')}<th>Summe</th></tr></thead><tbody>${detail||`<tr><td colspan="14" style="position:static">Keine Werte.</td></tr>`}</tbody></table></div></section>`;
 }
 function drawYear(){
