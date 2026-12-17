@@ -1182,39 +1182,37 @@ function donut(parts,total,center){
   const segs=parts.filter(p=>p.v>0).map(p=>{const l=p.v/total*C;const s=`<circle r="${R}" cx="75" cy="75" fill="none" stroke="${p.c}" stroke-width="16" stroke-dasharray="${Math.max(0,l-1.5).toFixed(2)} ${(C-l+1.5).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 75 75)"/>`;off+=l;return s}).join('');
   return `<svg viewBox="0 0 150 150" role="img" aria-label="Verteilung"><circle r="${R}" cx="75" cy="75" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="16"/>${segs}<text x="75" y="72" text-anchor="middle" fill="#9C978B" font-size="10" font-family="Inter,system-ui,sans-serif">${esc(center[0])}</text><text x="75" y="90" text-anchor="middle" fill="#F3EFE4" font-size="15" font-family="Inter,system-ui,sans-serif" font-weight="600">${esc(center[1])}</text></svg>`;
 }
-function pairBars(rows,col){
-  const max=Math.max(1,...rows.flatMap(r=>[r.bud,r.act]));
-  return rows.length?`<div class="pbars">${rows.map(r=>{const over=!r.inc&&r.bud>0&&r.act>r.bud;return `<div class="pb"><div class="pbh"><span>${esc(r.n)}</span><span class="num">${money(r.act,{r:1})} <em>/ ${money(r.bud,{r:1})}</em></span></div>
-    <div class="pbb"><i class="p" style="width:${(r.bud/max*100).toFixed(1)}%;background:${col}"></i><i class="a" style="width:${(r.act/max*100).toFixed(1)}%;background:${over?'var(--bad)':col}"></i></div></div>`}).join('')}</div>
-    <div class="legend row"><span><i class="lp" style="background:${col}"></i> Plan</span><span><i class="la" style="background:${col}"></i> Ist</span></div>`:'<div class="empty">Noch keine Werte in diesem Monat.</div>';
+function stackBar(parts,total){
+  const ps=parts.filter(p=>p.v>0).sort((a,b)=>b.v-a.v);if(!ps.length||!total)return '<div class="sbar empty"></div><div class="slg"><span>Noch keine Buchungen</span></div>';
+  return `<div class="sbar">${ps.map(p=>`<i style="width:${(p.v/total*100).toFixed(2)}%;background:${p.c}" title="${esc(p.n)}: ${EUR.format(p.v)}"></i>`).join('')}</div>
+   <div class="slg">${ps.slice(0,4).map(p=>`<span><i style="background:${p.c}"></i>${esc(p.n)} <b class="num">${Math.round(p.v/total*100)} %</b></span>`).join('')}${ps.length>4?`<span>+${ps.length-4} weitere</span>`:''}</div>`;
 }
 function vMonth(){
   const r=stats(view.m),mo=Y().months[view.m];
-  const types=S.types.filter(t=>t.kind!=='income');
-  const expT=types.map(t=>({t,v:r.byType[t.id]||{bud:0,act:0}})).filter(x=>x.v.bud||x.v.act);
-  const incC=S.cats.filter(c=>isInc(c.id)).map(c=>({c,v:r.byCat[c.id]||{bud:0,act:0}})).filter(x=>x.v.bud||x.v.act);
-  const avail=Math.max(0,r.current),spentShare=(r.exp+avail)>0?Math.round(r.exp/(r.exp+avail)*100):0;
-  const sumB=expT.reduce((a,x)=>a+x.v.bud,0),sumA=expT.reduce((a,x)=>a+x.v.act,0);
-  const planned=mo.startOv!=null;
-  return `<div class="mk">
-   <div class="kpi mkstart"><small>Startsaldo</small><b class="num">${money(r.pstart)}</b><span>${Math.abs(r.openPrev)>=0.01?`Offen aus Vormonaten ${money(r.openPrev,{sign:1})}`:planned?'Kontostand vorgemerkt':'Kontostand am 1. '+MONTHS[view.m]}</span><button class="iconbtn mkedit" data-a="edit-start" aria-label="Kontostand am Monatsanfang ändern" title="Kontostand am 1. ${MONTHS[view.m]} ändern">${ic('pen',16)}</button></div>
-   <div class="kpi hero2"><small>Kontostand jetzt</small><b class="num">${money(r.current)}</b><span>nur bezahlte Buchungen</span></div>
-   <div class="kpi"><small>Erwarteter Kontostand</small><b class="num">${money(r.mEnd)}</b><span>Monatsende · Plan ${money(r.planEnd,{r:1})}</span></div>
-   <div class="kpi"><small>Noch nicht bezahlt</small><b class="num">${money(r.openExp,{r:1})}</b><span>${r.openN} Buchung${r.openN===1?'':'en'}${r.openInc?` · ${money(r.openInc,{r:1})} Einnahmen offen`:''}</span></div>
-  </div>
-  <div class="mcharts">
-   <section class="card"><h2>Ausgaben &amp; Kontostand <small>${MONTHS[view.m]}</small></h2>${(r.exp+avail)>0?`<div class="donut v">${donut([{n:'Ausgaben',c:'#D4AF37',v:r.exp},{n:'Kontostand jetzt',c:'#3FB57A',v:avail}],r.exp+avail,['ausgegeben',S.prefs.hide?'•••':spentShare+' %'])}<div class="legend"><div><i style="background:#D4AF37"></i><span>Ausgaben</span><b class="num">${money(r.exp,{r:1})}</b></div><div><i style="background:#3FB57A"></i><span>Kontostand jetzt</span><b class="num">${money(r.current,{r:1})}</b></div></div></div>`:'<div class="empty">Noch keine Werte in diesem Monat.</div>'}</section>
-   <section class="card"><h2>Einnahmen <small>Plan · Ist</small></h2>${pairBars(incC.map(({c,v})=>({n:c.name,bud:v.bud,act:v.act,inc:1})),'#3FB57A')}</section>
-   <section class="card"><h2>Ausgaben <small>Plan · Ist je Bereich</small></h2>${pairBars(expT.map(({t,v})=>({n:t.name,bud:v.bud,act:v.act})),'#D4AF37')}</section>
-  </div>
-  <div class="grid two ystretch" style="margin-bottom:14px">
-   <section class="card"><h2>Einnahmen <small>Plan · Ist</small></h2>${incC.length?`<table class="t mini"><thead><tr><th>Kategorie</th><th>Plan</th><th>Ist</th></tr></thead><tbody>${incC.map(({c,v})=>`<tr><td>${esc(c.name)}</td><td class="num dim">${money(v.bud)}</td><td class="num">${money(v.act)}</td></tr>`).join('')}<tr class="tot"><td>Summe</td><td class="num dim">${money(r.budInc)}</td><td class="num" style="color:var(--green)">${money(r.inc)}</td></tr></tbody></table>`:'<div class="empty">Noch keine Einnahmen geplant oder gebucht.</div>'}
-   <div class="yfacts">${(()=>{const sav=S.types.filter(t=>t.kind==='savings').reduce((a,t)=>a+(r.byType[t.id]?.act||0),0);return [['Plan erreicht',r.budInc?Math.round(r.inc/r.budInc*100)+' %':'–'],['Noch erwartet',money(r.openInc,{r:1})],['Übrig nach Ausgaben',money(r.inc-r.exp,{r:1})],['Sparquote',r.inc?Math.round((r.inc-r.exp+sav)/r.inc*100)+' %':'–']].map(([k,v])=>`<div><small>${k}</small><b class="num">${v}</b></div>`).join('')})()}</div></section>
-   <section class="card"><h2>Ausgaben <small>Plan · Ist · Rest</small></h2>${expT.length?`<div class="scroll"><table class="t mini"><thead><tr><th>Bereich</th><th>Plan</th><th>Ist</th><th>Rest</th></tr></thead><tbody>${expT.map(({t,v})=>`<tr><td><i class="dot" style="background:${t.color};display:inline-block;margin-right:6px"></i>${esc(t.name)}</td><td class="num dim">${money(v.bud)}</td><td class="num">${money(v.act)}</td><td class="num" style="color:${v.bud-v.act<0?'var(--bad)':'var(--muted)'}">${money(v.bud-v.act)}</td></tr>`).join('')}<tr class="tot"><td>Summe</td><td class="num dim">${money(sumB)}</td><td class="num" style="color:var(--gold2)">${money(sumA)}</td><td class="num">${money(sumB-sumA)}</td></tr></tbody></table></div>`:'<div class="empty">Noch keine Ausgaben oder Budgets in diesem Monat.</div>'}</section>
+  const exT=S.types.filter(t=>t.kind!=='income');
+  const avail=Math.max(0,r.current),spent=(r.exp+avail)>0?Math.round(r.exp/(r.exp+avail)*100):0;
+  const incParts=S.cats.filter(c=>isInc(c.id)).map((c,i)=>({n:c.name,c:['#3FB57A','#7FD3A4','#2E9E78','#A9C8AE','#5E8C76','#C9E8D2'][i%6],v:r.byCat[c.id]?.act||0}));
+  const expParts=exT.map(t=>({n:t.name,c:t.color,v:r.byType[t.id]?.act||0}));
+  const prog=(a,b,cls)=>{const p=b>0?Math.min(100,a/b*100):(a>0?100:0);return `<div class="track"><i class="${cls}" style="width:${p.toFixed(1)}%"></i></div>`};
+  const overE=r.budExp>0&&r.exp>r.budExp;
+  return `<section class="mhero">
+   <div class="mh-main"><div class="lbl">Kontostand jetzt <span>· nur bezahlte Buchungen</span></div><div class="big num">${money(r.current)}</div>
+    <div class="mh-row">
+     <button class="pill" data-a="edit-start" title="Kontostand am 1. ${MONTHS[view.m]} anpassen">Startsaldo ${money(r.pstart)} ${ic('pen',14)}</button>
+     <span>Erwartet zum Monatsende <b class="num">${money(r.mEnd)}</b></span>
+     <span>Noch offen <b class="num">${money(r.openExp,{r:1})}</b> · ${r.openN}</span>
+    </div>
+    ${Math.abs(r.openPrev)>=0.01?`<div class="mh-note">Offen aus Vormonaten ${money(r.openPrev,{sign:1})} – nicht im Kontostand enthalten</div>`:mo.startOv!=null?'<div class="mh-note">Kontostand für den 1. vorgemerkt</div>':''}
+   </div>
+   <div class="mh-donut">${(r.exp+avail)>0?donut([{n:'Ausgaben',c:'#D4AF37',v:r.exp},{n:'Verfügbar',c:'#3FB57A',v:avail}],r.exp+avail,['ausgegeben',S.prefs.hide?'•••':spent+' %']):''}</div>
+  </section>
+  <div class="mmini">
+   <section class="card mm"><div class="mmh"><span>Einnahmen</span><small>Plan ${money(r.budInc,{r:1})}</small></div><b class="num" style="color:var(--green)">${money(r.inc,{r:1})}<small class="mpct">${r.budInc?Math.round(r.inc/r.budInc*100)+' % vom Plan':''}</small></b>${prog(r.inc,r.budInc,'')}${stackBar(incParts,r.inc)}</section>
+   <section class="card mm"><div class="mmh"><span>Ausgaben</span><small>Plan ${money(r.budExp,{r:1})}</small></div><b class="num" style="color:${overE?'var(--bad)':'var(--gold2)'}">${money(r.exp,{r:1})}<small class="mpct">${r.budExp?Math.round(r.exp/r.budExp*100)+' % vom Plan':''}</small></b>${prog(r.exp,r.budExp,overE?'over':(r.budExp&&r.exp>r.budExp*.9?'warn':'warn'))}${stackBar(expParts,r.exp)}</section>
   </div>
   <div class="mgrid2">
-  <section class="card mcol scrollc"><h2>Buchungen <small>${mo.tx.length} im ${MONTHS[view.m]}</small></h2>${vTx()}</section>
-  <section class="card mcol scrollc"><h2>Budget je Kategorie <span class="toggle"><button class="${view.budAll?'':'on'}" data-a="budall" data-v="0">Mit Werten</button><button class="${view.budAll?'on':''}" data-a="budall" data-v="1">Alle</button></span></h2>${budGroups(r)}<p class="hint">Ist / Budget · Tippe auf eine Kategorie, um ihr Budget zu ändern.</p></section>
+   <section class="card mcol scrollc"><h2>Buchungen <small>${mo.tx.length} im ${MONTHS[view.m]}</small></h2>${vTx()}</section>
+   <section class="card mcol scrollc"><h2>Budget &amp; Ist je Kategorie <span class="toggle"><button class="${view.budAll?'':'on'}" data-a="budall" data-v="0">Mit Werten</button><button class="${view.budAll?'on':''}" data-a="budall" data-v="1">Alle</button></span></h2>${budGroups(r)}<p class="hint">Ist / Budget · Tippe auf eine Kategorie, um ihr Budget zu ändern.</p></section>
   </div>`;
 }
 /* ---------- Buchungen ---------- */
@@ -1591,6 +1589,22 @@ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='fi
 .mk .kpi{position:relative;padding:16px}.mk .kpi b{font-size:clamp(19px,4.8vw,26px)}.mk .kpi span{white-space:normal}
 .mk .hero2{background:radial-gradient(130% 140% at 100% 0%,#1d4434 0%,#0f2a1f 45%,#101211 90%);border-color:var(--line)}.mk .hero2 b{color:var(--gold2)}.mk .hero2 small,.mk .hero2 span{color:#C9D7CE}
 .mkedit{position:absolute;top:6px;right:6px;width:36px;height:36px;color:var(--gold2)}
+.mhero{position:relative;overflow:hidden;display:flex;align-items:center;gap:18px;border-radius:22px;padding:20px;margin-bottom:12px;background:radial-gradient(130% 140% at 100% 0%,#1d4434 0%,#0f2a1f 42%,#0c0d0d 85%);border:1px solid var(--line)}
+.mh-main{flex:1;min-width:0}
+.mhero .lbl{font-size:13px;color:#C9D7CE}.mhero .lbl span{color:#8FA597}
+.mhero .big{font-weight:600;letter-spacing:-.02em;font-size:clamp(34px,8.5vw,50px);line-height:1.05;margin:6px 0 14px;color:var(--gold2)}
+.mh-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;font-size:14px;color:#C9D7CE}.mh-row b{color:var(--ink);font-weight:600}
+.mh-row .pill{background:rgba(212,175,55,.14);border-color:rgba(212,175,55,.35);color:var(--gold2)}
+.mh-note{margin-top:10px;font-size:12.5px;color:#8FA597}
+.mh-donut svg{width:118px;height:118px;display:block}
+@media (max-width:520px){.mhero{flex-direction:column;align-items:stretch}.mh-donut{display:none}}
+.mmini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.card.mm{padding:14px 16px}.mmh{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}.mmh span{color:var(--ink);font-weight:500}
+.card.mm>b{display:block;font-weight:600;font-size:clamp(19px,4.6vw,24px);margin:4px 0 8px}
+.mpct{font-size:12px;font-weight:400;color:var(--muted);margin-left:8px;letter-spacing:0}
+.sbar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.06);margin-top:10px;gap:2px}.sbar i{display:block;height:100%}
+.slg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--muted)}.slg span{display:inline-flex;align-items:center;gap:5px}.slg i{width:8px;height:8px;border-radius:2px;display:inline-block}.slg b{font-weight:500;color:var(--ink)}
+@media (max-width:520px){.slg,.sbar{display:none}}
 .mcharts{display:grid;gap:14px;margin-bottom:14px}
 @media (max-width:600px){table.t.mini td,table.t.mini th{padding:8px 6px;font-size:13px}}
 .mgrid2{display:grid;gap:14px;align-items:start}@media (min-width:960px){.mgrid2{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
