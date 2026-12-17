@@ -1381,7 +1381,9 @@ function vYear(){
    <section class="card"><h2>Ausgaben <small>nach Bereich</small></h2>${y.exp>0?`<div class="donut v">${donut(exParts,y.exp,['Ausgaben',S.prefs.hide?'•••':EUR0.format(y.exp)])}${legend(exParts,y.exp)}</div>`:'<div class="empty">Noch keine Ausgaben.</div>'}</section>
   </div>
   <div class="grid two ystretch" style="margin-top:14px">
-   <section class="card"><h2>Einnahmen <small>Plan · Ist · Anteil</small></h2><div class="scroll"><table class="t"><thead><tr><th>Kategorie</th><th>Plan</th><th>Ist</th><th>Anteil</th></tr></thead><tbody>${incCats.map(({c,v})=>`<tr><td>${esc(c.name)}</td><td class="num dim">${e2(v.bud)}</td><td class="num">${e2(v.act)}</td><td class="num">${pct(v.act,y.inc)}</td></tr>`).join('')||'<tr><td colspan="4" style="position:static">Keine Werte.</td></tr>'}<tr class="tot"><td>Summe</td><td class="num dim">${e2(y.budInc)}</td><td class="num" style="color:var(--green)">${e2(y.inc)}</td><td></td></tr></tbody></table></div></section>
+   <section class="card"><h2>Einnahmen <small>Plan · Ist · Anteil</small></h2><div class="scroll"><table class="t"><thead><tr><th>Kategorie</th><th>Plan</th><th>Ist</th><th>Anteil</th></tr></thead><tbody>${incCats.map(({c,v})=>`<tr><td>${esc(c.name)}</td><td class="num dim">${e2(v.bud)}</td><td class="num">${e2(v.act)}</td><td class="num">${pct(v.act,y.inc)}</td></tr>`).join('')||'<tr><td colspan="4" style="position:static">Keine Werte.</td></tr>'}<tr class="tot"><td>Summe</td><td class="num dim">${e2(y.budInc)}</td><td class="num" style="color:var(--green)">${e2(y.inc)}</td><td></td></tr></tbody></table></div>
+   <div class="yfacts">${(()=>{const best=mi.reduce((b,v,i)=>v>mi[b]?i:b,0);const sav=S.types.filter(t=>t.kind==='savings').reduce((a,t)=>a+(y.byType[t.id]?.act||0),0);const quote=y.inc?(y.inc-y.exp+sav)/y.inc:0;
+     return [['Ø pro Monat',money(y.inc/12,{r:1})],['Stärkster Monat',y.inc?`${MONTHS[best]} · ${money(mi[best],{r:1})}`:'–'],['Plan erreicht',y.budInc?pct(y.inc,y.budInc):'–'],['Sparquote',y.inc?Math.round(quote*100)+' %':'–']].map(([k,v])=>`<div><small>${k}</small><b class="num">${v}</b></div>`).join('')})()}</div></section>
    <section class="card"><h2>Ausgaben nach Bereich <small>Plan · Ist · Anteil</small></h2><div class="scroll"><table class="t"><thead><tr><th>Bereich</th><th>Plan</th><th>Ist</th><th>Anteil</th></tr></thead><tbody>${exTypes.map(({t,v})=>`<tr><td><i class="dot" style="background:${t.color};display:inline-block;margin-right:8px"></i>${esc(t.name)}</td><td class="num dim">${e2(v.bud)}</td><td class="num" ${v.bud&&v.act>v.bud?'style="color:var(--bad)"':''}>${e2(v.act)}</td><td class="num">${pct(v.act,y.exp)}</td></tr>`).join('')||'<tr><td colspan="4" style="position:static">Keine Werte.</td></tr>'}<tr class="tot"><td>Summe</td><td class="num dim">${e2(y.budExp)}</td><td class="num" style="color:var(--gold2)">${e2(y.exp)}</td><td></td></tr></tbody></table></div></section>
   </div>
   <section class="card" style="margin-top:14px"><h2>Ausgaben je Kategorie <small>Plan und Ist im Jahr</small></h2>${exCats.length?`<div class="ycats"><div class="scroll">${catTable(exCats.slice(0,half))}</div>${exCats.length>1?`<div class="scroll">${catTable(exCats.slice(half))}</div>`:''}</div>`:'<div class="empty">Noch keine Ausgaben oder Budgets.</div>'}</section>
@@ -1571,6 +1573,11 @@ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='fi
 .srcb{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(212,175,55,.12);color:var(--gold2)}
 .qacts{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px}.qacts .btn{min-height:38px;padding:0 12px;font-size:13.5px;flex:1 1 auto;gap:6px}
 .y3{display:grid;gap:14px}
+.y3>.card,.ystretch>.card{display:flex;flex-direction:column}
+.y3>.card>.donut{flex:1;align-content:center}
+.yfacts{margin-top:auto;padding-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.yfacts div{padding:12px 14px;border-radius:12px;background:var(--card2);border:1px solid var(--line2)}
+.yfacts small{display:block;font-size:12px;color:var(--muted)}.yfacts b{display:block;font-weight:600;font-size:15px;margin-top:2px;white-space:normal}
 @media (min-width:960px){.y3{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);align-items:stretch}.grid.two.ystretch{align-items:stretch;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .donut.v{grid-template-columns:1fr;justify-items:center}.donut.v .legend{width:100%}
 .ycats{display:grid;gap:0 24px}@media (min-width:960px){.ycats{grid-template-columns:1fr 1fr}}
