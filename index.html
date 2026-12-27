@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0A0A0B">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="20261227-1255">
+<meta name="app-version" content="20261227-1806">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -868,7 +868,7 @@ function genRecurring(){
   return n;
 }
 function nextOcc(r){const t=todayStr();const l=occurrences(r,(Number(t.slice(0,4))+3)+'-12-31');return l.find(d=>d>=t&&!(r.skip||[]).includes(d))||null}
-function askScope(title,text,oneLabel='Nur diese Buchung',allLabel='Diese und alle folgenden'){return new Promise(res=>{sheetResolve=res;openSheet(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="btns" style="flex-direction:column"><button class="btn" id="sc-one">${esc(oneLabel)}</button><button class="btn gold" id="sc-all">${esc(allLabel)}</button><button class="btn ghost" data-a="sheet-no">Abbrechen</button></div>`,s=>{s.querySelector('#sc-one').onclick=()=>{sheetResolve=null;closeSheet();res('one')};s.querySelector('#sc-all').onclick=()=>{sheetResolve=null;closeSheet();res('future')}})})}
+function askScope(title,text,oneLabel='Nur diese Buchung',allLabel='Diese und alle folgenden'){return new Promise(res=>{sheetResolve=res;openSheet(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="btns" style="flex-direction:column"><button class="btn gold" id="sc-one" data-default autofocus>${esc(oneLabel)}</button><button class="btn" id="sc-all">${esc(allLabel)}</button><button class="btn ghost" data-a="sheet-no">Abbrechen</button></div>`,s=>{s.querySelector('#sc-one').onclick=()=>{sheetResolve=null;closeSheet();res('one')};s.querySelector('#sc-all').onclick=()=>{sheetResolve=null;closeSheet();res('future')}})})}
 function vRecur(){
   const rs=(S.recur||[]).slice().sort((a,b)=>(nextOcc(a)||'9').localeCompare(nextOcc(b)||'9'));
   return `<section class="card span2" style="grid-column:1/-1"><h2>Wiederkehrende Buchungen <button class="btn" data-a="add-recur">${ic('plus',18)} Neu</button></h2>
@@ -1049,6 +1049,22 @@ function openSheet(html,onMount){const w=$('#sheetw'),s=$('#sheet');s.innerHTML=
 function closeSheet(val){$('#sheetw').hidden=true;$('#sheet').innerHTML='';document.body.style.overflow='';if(sheetResolve){const r=sheetResolve;sheetResolve=null;r(val)}}
 $('#sheetw').addEventListener('click',e=>{if(e.target.id==='sheetw')closeSheet(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheetw').hidden)closeSheet(false)});
+/* Enter bestätigt Eingaben */
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
+  const t=e.target;if(!t||!t.tagName)return;const tag=t.tagName;
+  if(tag==='TEXTAREA'||tag==='BUTTON'||tag==='A'||(tag==='INPUT'&&/^(checkbox|radio|file|button|submit)$/.test(t.type)))return;
+  const sh=$('#sheet'),inSheet=!$('#sheetw').hidden&&sh.contains(t);
+  const scope=inSheet?sh:t.closest('#wiz,.wiz,#setup,main,body');
+  if(!inSheet&&!(tag==='INPUT'||tag==='SELECT'))return;
+  const form=t.closest('form');
+  if(form&&form.querySelector('[type=submit],button:not([type])')){e.preventDefault();form.requestSubmit();return}
+  const btn=inSheet?(sh.querySelector('[data-default]:not([disabled])')||[...sh.querySelectorAll('.btn.gold:not([disabled])')].pop()):document.querySelector('#w-next:not([disabled])');
+  if(btn){e.preventDefault();btn.click()}
+});
+// Bei Bestätigungsdialogen: Enter = Hauptaktion
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.defaultPrevented||$('#sheetw').hidden)return;const sh=$('#sheet');if(document.activeElement&&sh.contains(document.activeElement)&&document.activeElement!==document.body)return;
+  const btn=sh.querySelector('[data-default]:not([disabled])')||(sh.querySelectorAll('input,select,textarea').length?null:sh.querySelector('.btn.gold:not([disabled])'));if(btn){e.preventDefault();btn.click()}});
 function ask(title,text,okLabel='Bestätigen',danger=false){return new Promise(res=>{sheetResolve=res;openSheet(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="btns"><button class="btn ghost" data-a="sheet-no">Abbrechen</button><button class="btn ${danger?'danger':'gold'}" data-a="sheet-yes">${esc(okLabel)}</button></div>`)})}
 function askPw(title,text){return new Promise(res=>{sheetResolve=res;openSheet(`<h3>${esc(title)}</h3><p>${esc(text)}</p><form id="pwf"><input class="inp" type="password" id="pwq" autocomplete="current-password" autofocus><div class="btns"><button type="button" class="btn ghost" data-a="sheet-no">Abbrechen</button><button class="btn gold">Weiter</button></div></form>`,s=>s.querySelector('#pwf').addEventListener('submit',e=>{e.preventDefault();const v=s.querySelector('#pwq').value;sheetResolve=null;closeSheet();res(v)}))})}
 function pickFile(accept){return new Promise(res=>{const f=$('#filein');f.value='';f.accept=accept;f.onchange=()=>res(f.files[0]||null);f.click()})}
@@ -1472,7 +1488,7 @@ function budSheet(cid){
   const c=catMap[cid];const cur=Y().months[view.m].bud[cid];
   openSheet(`<h3>Budget ändern<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3><p><b style="color:var(--ink)">${esc(c.name)}</b> · ${MONTHS[view.m]} ${S.activeYear}<br>Bisher ausgegeben: <b class="num">${money(stats(view.m).byCat[cid]?.act||0)}</b></p>
   <form id="bf"><label class="field"><span>Monatsbudget in €</span><input class="inp amtin num" id="b-amt" inputmode="decimal" placeholder="0,00" value="${esc(amtStr(cur))}" autofocus></label><p style="font-size:13px;margin:0">Leer lassen oder 0 eingeben, um das Budget zu entfernen.</p>
-  <div class="btns"><button type="submit" class="btn" name="one">Nur ${MONTHS[view.m]}</button><button type="button" class="btn gold" id="b-all">Ab ${MONTHS[view.m]} für alle Monate</button></div><button type="button" class="btn ghost block" id="b-each" style="margin-top:8px">Jeden Monat einzeln festlegen …</button></form>`,s=>{
+  <div class="btns"><button type="button" class="btn" id="b-all">Ab ${MONTHS[view.m]} für alle Monate</button><button type="submit" class="btn gold" name="one">Nur ${MONTHS[view.m]}</button></div><p class="hint" style="margin:6px 2px 0">Enter speichert nur für ${MONTHS[view.m]}.</p><button type="button" class="btn ghost block" id="b-each" style="margin-top:8px">Jeden Monat einzeln festlegen …</button></form>`,s=>{
     s.querySelector('#b-each').addEventListener('click',()=>{closeSheet();budMonths(cid)});
     const apply=all=>{const v=s.querySelector('#b-amt').value.trim();const a=v===''?0:parseAmt(v);if(!isFinite(a))return;
       for(let m=view.m;m<(all?12:view.m+1);m++){if(a)Y().months[m].bud[cid]=round2(a);else delete Y().months[m].bud[cid]}touch();closeSheet();render();toast(all?'Plan für die restlichen Monate gesetzt':'Plan gespeichert')};
