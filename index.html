@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0A0A0B">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="20270101-1407">
+<meta name="app-version" content="20270101-1439">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -115,6 +115,7 @@ select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50
 .acard{cursor:pointer}.acard h2{display:flex;align-items:center;gap:8px}.acard h2 small{margin-left:auto}.adot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
 .abal{font-size:30px;font-weight:600;letter-spacing:-.02em;color:var(--ink);margin:2px 0 6px}.ameta{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:3px}
 .aacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.aacts .btn{min-height:38px;padding:0 12px;font-size:13.5px;gap:6px;flex:1 1 auto}
+.agr{border:1px solid var(--line2);border-radius:14px;padding:10px 12px;margin-bottom:12px}.agr-h{display:flex;align-items:center;justify-content:space-between;gap:8px}.agr-h .btn{min-height:36px;padding:0 12px;font-size:13px;gap:6px}.agr-r{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line2);margin-top:8px;padding:8px 0 0;color:inherit;font:inherit;cursor:pointer}.agr-r span{flex:1;display:grid}.agr-r small{font-size:12px;color:var(--dim)}
 .aempty p{color:var(--muted);margin:0 0 14px}.acats{display:grid;gap:2px;margin-top:4px}
 .aevs{display:grid;border:1px solid var(--line2);border-radius:14px;overflow:hidden}.aev{display:flex;align-items:center;gap:10px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line2)}.aev:last-child{border-bottom:0}
 .aev .t{flex:1;min-width:0;display:grid}.aev .t small{font-size:12px;color:var(--dim)}.aev .av{display:grid;text-align:right}.aev .av small{font-size:11.5px;color:var(--dim)}.aev-sp{width:40px;flex:none}
@@ -542,6 +543,7 @@ async function save(now){
 }
 function migrate(){
   S.prefs=Object.assign({lock:5,hide:false},S.prefs||{});S.rules=Array.isArray(S.rules)?S.rules:[];S.recur=Array.isArray(S.recur)?S.recur:[];S.imports=Array.isArray(S.imports)?S.imports:[];S.assets=Array.isArray(S.assets)?S.assets:[];
+  if(!S.prefs.descV2){let n=0;for(const yd of Object.values(S.years||{}))for(const m of yd.months||[])for(const t of m.tx||[]){if(!t.src||!t.bk||t.diffFor)continue;const old1=(t.cp||t.note||'Umsatz').slice(0,80);if(t.desc!==old1&&t.desc!==(t.cp||'').slice(0,80))continue;const nd=cleanDesc(t.cp,t.note);if(nd&&nd!=='Umsatz'&&nd!==t.desc){t.desc=nd;n++}}S.prefs.descV2=1;if(n)setTimeout(()=>{try{touch();toast(`${n} Beschreibungen aus früheren Bank-Importen verbessert`)}catch{}},1500)}
   for(const y of Object.values(S.years))for(const m of y.months){m.tx=m.tx||[];m.bud=m.bud||{};if(m.startOv===undefined)m.startOv=null}
   if(!S.years[S.activeYear])S.activeYear=Number(Object.keys(S.years)[0]);
 }
@@ -764,6 +766,65 @@ function parsePdfStatement(pages){
   return {rows:out,hi:-1,map:{date:0,amount:1,payee:2,purpose:3},bank,sh:-1,uncertain,pdf:true};
 }
 
+/* ---------- Aussagekräftige Beschreibung aus Bankdaten ---------- */
+const BRANDS={rewe:'REWE',aldi:'ALDI',lidl:'Lidl',edeka:'EDEKA',netto:'Netto',penny:'Penny',kaufland:'Kaufland',dm:'dm',rossmann:'Rossmann',ikea:'IKEA',obi:'OBI',hornbach:'Hornbach',amazon:'Amazon',amzn:'Amazon',netflix:'Netflix',spotify:'Spotify',apple:'Apple',google:'Google',paypal:'PayPal',klarna:'Klarna',ebay:'eBay',zalando:'Zalando',otto:'OTTO',mcdonalds:"McDonald's",starbucks:'Starbucks',lieferando:'Lieferando',wolt:'Wolt',uber:'Uber',shell:'Shell',aral:'Aral',esso:'Esso',telekom:'Telekom',vodafone:'Vodafone',o2:'O2',huk:'HUK',allianz:'Allianz',db:'DB',flixbus:'FlixBus',tegut:'tegut',alnatura:'Alnatura',fressnapf:'Fressnapf',zooplus:'zooplus',thalia:'Thalia',saturn:'Saturn',mediamarkt:'MediaMarkt',hm:'H&M',tk:'TK',aok:'AOK',barmer:'Barmer',ard:'ARD',zdf:'ZDF',dazn:'DAZN',disney:'Disney+',audible:'Audible',steam:'Steam',nintendo:'Nintendo',playstation:'PlayStation',vinted:'Vinted',momox:'momox',rebuy:'reBuy',ing:'ING',dkb:'DKB',n26:'N26',bolt:'Bolt',tier:'TIER',lime:'Lime',bvg:'BVG',hvv:'HVV',mvg:'MVG',kvb:'KVB',deichmann:'Deichmann',tedi:'TEDi',kik:'KiK',action:'Action',primark:'Primark',decathlon:'Decathlon',tchibo:'Tchibo',douglas:'Douglas',muller:'Müller',mueller:'Müller',globus:'Globus',penny:'Penny',norma:'NORMA',bauhaus:'Bauhaus',toom:'toom',xxxlutz:'XXXLutz',poco:'POCO',roller:'Roller',hellofresh:'HelloFresh',chatgpt:'ChatGPT',openai:'OpenAI',anthropic:'Anthropic',microsoft:'Microsoft',adobe:'Adobe',github:'GitHub',youtube:'YouTube',twitch:'Twitch',patreon:'Patreon',etsy:'Etsy',temu:'Temu',shein:'SHEIN',aliexpress:'AliExpress'};
+const PAYSVC=/^(paypal|pp\.|klarna|sofort|amazon payments|amzn ?pay|stripe|adyen|sumup|zettle|izettle|google ?pay|apple ?pay|mollie|unzer|payone|computop|worldline|concardis|nexi|viva|giropay|wero|ratepay|riverty|afterpay|billpay|heidelpay|secupay|paysafe|skrill|wirecard|elavon|first data|global payments|stripe payments)\b/i;
+const NOISE=[
+  /\b(EREF|MREF|CRED|KREF|ABWE|ABWA|IBAN|BIC|DEBT|PURP|COAM|OAMT|SVWZ)\+/gi,
+  /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b/g, // IBAN
+  /\bBIC[:\s]*[A-Z0-9]{8,11}\b/g,
+  /\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+)?\b/g,/\b\d{1,2}\.\d{1,2}\.(?:\d{2,4})?(?:\s*(?:um\s*)?\d{1,2}[:.]\d{2}(?::\d{2})?(?:\s*uhr)?)?/gi,/\b\d{1,2}:\d{2}(?::\d{2})?\b/g,
+  /\b(?:folgenr|folge-nr|verfalld|verfallsdatum|kartennr|karte\s*nr|karten-?nr|term(?:inal)?(?:-?id)?|trace|ta-?nr|tan|auth|beleg(?:nr)?|kd-?nr|kundennr|kunden-?nummer|vertrags?-?nr|vertragsnummer|rechnungs?-?nr|re-?nr|mandat(?:sreferenz)?|mandats-?ref|glaubiger-?id|gläubiger-?id|glaeubiger-?id|end-to-end(?:-ref(?:erenz)?)?|e2e|referenz|ref\.?|kundenreferenz|auftraggeberreferenz|transaktion(?:s-?id)?|bestellnr|bestellnummer|order(?:-?id)?|artikel(?:nr)?|lastschrift-?id|abbuchung vom|umsatz vom|vertragskonto|personal-?nr|beitrags-?nr|vs-?nr|vers(?:icherungs)?-?(?:nr|schein)|police|fil(?:iale)?|nr|blz)[\s.:#-]*[A-Z0-9./-]*/gi,
+  /\bnotprovided\b/gi,/\b\d{1,2}\.\d{1,2}\/\d{1,2}[.:]\d{2}\s*uhr\b/gi,/\bGA\b/g,/(^|\s)0(?=\s|$)/g,/\bnicht angegeben\b/gi,
+  /\b(?:sepa[- ]?)?(?:basis-?|firmen-?)?lastschrift(?:einzug)?\b/gi,/\b(?:online-?|echtzeit-?|sepa-?)?(?:uberweisung|überweisung|ueberweisung)(?:sgutschrift|sauftrag)?\b/gi,/\bdauerauftrag\b/gi,
+  /\b(?:karten(?:zahlung|umsatz)|debitk(?:arten(?:umsatz|zahlung))?\.?|girocard|maestro|visa(?:\s+debit(?:karte)?)?|mastercard|kreditkarte|apple pay|google pay|kontaktlos|nfc|pos|ec-?kasse|ec)\b/gi,
+  /\b(?:gutschrift|zahlungseingang|buchung|abschluss|entgelt)\b(?=.{3,})/gi,
+  /\/\/[^\s]*(?:\/[A-Z]{2})?/g, // //Ort/DE
+  /\b\d{6,}\b/g,/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8,}\b/g
+];
+const LEGAL=/\b(gmbh\s*&\s*co\.?\s*(kg|ohg)|gmbh|mbh|ag|se|kg|ohg|ug(\s*\(haftungsbeschränkt\))?|e\.?\s?k\.?|e\.?\s?v\.?|inc\.?|ltd\.?|llc|plc|b\.?v\.?|n\.?v\.?|s\.?a\.?r\.?l\.?|sarl|s\.?a\.?|s\.?c\.?a\.?|et\s+cie\.?|co\.?\s*kg|limited|corporation|corp\.?|holding|europe|deutschland|germany|ab|as|oy|aps|a\/s|spa|s\.p\.a\.?|srl|sl|bv|nv|international)\b\.?/gi;
+function tidyName(s){
+  s=String(s||'').replace(/[_*]+/g,' ').replace(/\s+/g,' ').trim().replace(LEGAL,' ').replace(/\.(?=[A-Za-zÄÖÜäöü])/g,' ').replace(/\s+/g,' ').trim();
+  s=s.replace(/\/\/.*$/,'').replace(/\s(de|com|eu|net|org|at|ch)$/i,'').replace(/\s+\d{3,}.*$/,'').replace(/\s+(fil(iale)?|nr|markt-?nr)\.?$/i,'').replace(LEGAL,'').replace(/[,;.\-–\s]+$/,'').replace(/^[,;.\-–\s]+/,'').replace(/\s{2,}/g,' ').trim();
+  // Großschreibung glätten
+  if(s&&s===s.toUpperCase()&&/[A-ZÄÖÜ]{4,}/.test(s))s=s.toLowerCase().replace(/(^|[\s\-/&(])([a-zäöüß])/g,(m,a,b)=>a+b.toUpperCase());
+  s=s.split(' ').map(w=>w.split('-').map(x=>{const k=norm(x).replace(/[^a-z0-9]/g,'');return BRANDS[k]||x}).join('-')).join(' ');
+  return s.trim();
+}
+function cleanPurpose(p){
+  let s=String(p||'');const sv=s.match(/SVWZ\+(.*?)(?=\b(?:EREF|MREF|CRED|KREF|ABWA|ABWE|IBAN|BIC)\+|$)/i);if(sv)s=sv[1];
+  for(const r of NOISE)s=s.replace(r,' ');
+  return s.replace(/[|]+/g,' ').replace(/\s*[,;/]+\s*(?=[,;/]|$)/g,' ').replace(/\s+/g,' ').replace(/^[\s,.;:/\-–]+|[\s,.;:/\-–]+$/g,'').trim();
+}
+function cleanDesc(name,purpose){
+  const rawN=String(name||'').trim(),rawP=String(purpose||'');
+  let via='',merchant='';
+  // Zahlungsdienst: echten Händler aus dem Verwendungszweck holen
+  const star=rawN.match(/^([A-Za-z .]+?)\s*\*\s*(.+)$/);
+  if(PAYSVC.test(rawN)||/paypal|klarna|amazon payments/i.test(rawN)){
+    via=/paypal|pp\./i.test(rawN)?'PayPal':/klarna/i.test(rawN)?'Klarna':/amazon/i.test(rawN)?'Amazon Pay':'';
+    const m=rawP.match(/(?:ihr einkauf bei|einkauf bei|zahlung an|bestellung bei|purchase at|payment to|bei)\s+([^,.;/]+?)(?=[,.;/]|\s+(?:artikel|bestell|order|\d{4,})|$)/i)||(star&&[0,star[2]]);
+    if(m)merchant=tidyName(m[1]);
+    if(!merchant&&star)merchant=tidyName(star[2]);
+  }else if(star&&/^(sumup|zettle|izettle|sq|square|paypal|pp|amzn mktp|amazon\.?\w*|google|apple|stripe|lsp)$/i.test(star[1].trim())){
+    merchant=/^(amzn|amazon)/i.test(star[1])?'Amazon':tidyName(star[2]);
+  }
+  let base=merchant||tidyName(rawN);
+  if(/^(amzn mktp|amazon\.?de|amazon eu)/i.test(rawN))base='Amazon';
+  const pur=cleanPurpose(rawP);
+  // Kontoinhaber-/Sammelposten ohne Namen
+  if(!base||/^(unbekannt|sonstige|n\/a|-+)$/i.test(base))base='';
+  let out=base;
+  if(via&&merchant&&norm(merchant)!==norm(via))out=`${merchant} (${via})`;
+  else if(via&&!merchant)out=via;
+  // Verwendungszweck ergänzen, wenn er etwas Eigenes sagt
+  const pn=norm(pur),bn=norm(base);
+  const useful=pur&&/[a-zäöü]{3,}/i.test(pur)&&pur.length<=60&&!(bn&&(pn.includes(bn)||bn.includes(pn)))&&!/^(danke|vielen dank|ihr einkauf|einkauf|zahlung|kaufumsatz|umsatz)\b|sagt danke|vielen dank/i.test(pur);
+  if(!out)out=pur?pur.slice(0,60):'';
+  else if(useful&&!merchant)out=`${out} – ${pur.length>40?pur.slice(0,40).replace(/\s+\S*$/,'')+' …':pur}`;
+  return out.replace(/\s+/g,' ').trim().slice(0,80)||'Umsatz';
+}
+
 /* ---------- Bank-Import (CSV von DKB, TARGOBANK, Volksbank u. a.) ---------- */
 const norm=s=>String(s??'').toLowerCase().replace(/ß/g,'ss').normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 function decodeText(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf).replace(/^﻿/,'')}catch{return new TextDecoder('windows-1252').decode(buf)}}
@@ -828,7 +889,7 @@ function bankRows(parsed,map){
     const ty=norm(g('type'));if(amt>0&&/^(ausgang|lastschrift|belastung|soll)/.test(ty))amt=-amt;
     const name=(amt<0?(g('payee')||g('payer')):(g('payer')||g('payee'))).replace(/\s+/g,' ').trim();
     const purpose=g('purpose').replace(/\s+/g,' ').trim();
-    out.push({date,amount:round2(amt),name,purpose});
+    out.push({date,amount:round2(amt),name,purpose,desc:cleanDesc(name,purpose)});
   }
   return {list:out,pending,bad};
 }
@@ -925,7 +986,7 @@ function bankPreview(parsed,map,fname,src0,makeYears0){
   let A=analyseBank(list,src,makeYears);
   const oy=Object.entries(A.otherYear);
   const catSel=it=>`<select class="inp bsel" data-i="${A.items.indexOf(it)}" aria-label="Kategorie">${catOptions(it.catId,it.amount>0?'in':'out')}</select>`;
-  const rowsHtml=A.items.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(it=>`<div class="bimp"><div class="bt"><b>${esc(it.name||it.purpose||'Umsatz')}</b><small>${fmtDate(it.date)}${it.date.slice(0,4)!=String(S.activeYear)?it.date.slice(2,4):''}${it.name&&it.purpose?' · '+esc(it.purpose.slice(0,60)):''}</small></div>${parsed.pdf&&!it.match?`<button type="button" class="ba num bflip ${it.amount>0?'in':''}" data-i="${A.items.indexOf(it)}" title="Tippen: Einnahme/Ausgabe tauschen">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))} ${ic('repeat',12)}</button>`:`<div class="ba num ${it.amount>0?'in':''}">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))}</div>`}${it.match?`<div class="bplan">${ic('check',14)} Plan: ${esc(it.match.desc)}</div>`:catSel(it)}</div>`).join('');
+  const rowsHtml=A.items.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(it=>`<div class="bimp"><div class="bt"><b>${esc(it.desc||it.name||it.purpose||'Umsatz')}</b><small>${fmtDate(it.date)}${it.date.slice(0,4)!=String(S.activeYear)?it.date.slice(2,4):''}${it.name&&norm(it.desc||'').indexOf(norm(it.name).slice(0,6))<0?' · '+esc(it.name.slice(0,40)):''}</small></div>${parsed.pdf&&!it.match?`<button type="button" class="ba num bflip ${it.amount>0?'in':''}" data-i="${A.items.indexOf(it)}" title="Tippen: Einnahme/Ausgabe tauschen">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))} ${ic('repeat',12)}</button>`:`<div class="ba num ${it.amount>0?'in':''}">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))}</div>`}${it.match?`<div class="bplan">${ic('check',14)} Plan: ${esc(it.match.desc)}</div>`:catSel(it)}</div>`).join('');
   openSheet(`<h3>Bankumsätze<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3>
    <p style="margin-bottom:10px">${esc(fname)}${parsed.bank?` · erkannt als <b>${parsed.bank}</b>`:''}</p>
    <label class="field"><span>Konto</span><select class="inp" id="bi-src">${ACC.map(a=>`<option ${a===src?'selected':''}>${a}</option>`).join('')}</select></label>
@@ -944,7 +1005,7 @@ function bankPreview(parsed,map,fname,src0,makeYears0){
         if(!S.years[it.y]){const prev=S.years[it.y-1];S.years[it.y]={start:0,months:prev?prev.months.map(m=>({tx:[],bud:{...m.bud},startOv:null})):emptyMonths()};imp.years.push(it.y)}
         if(it.match){const o=it.match;imp.restore.push({id:o.id,v:Object.fromEntries(['paid','date','bk','src','cp','imp'].map(k=>[k,o[k]===undefined?null:o[k]]))});Object.assign(o,{paid:true,date:it.date,bk:it.bk,src,cp:it.name,imp:imp.id});mt++;continue}
         if(it.changed&&it.catId)learnRule(it,it.catId);
-        S.years[it.y].months[it.m].tx.push({id:uid(),date:it.date,desc:(it.name||it.purpose||'Umsatz').slice(0,80),amount:Math.abs(it.amount),catId:it.catId,paid:true,bk:it.bk,src,cp:it.name,note:it.purpose.slice(0,140),imp:imp.id,impNew:1});n++;
+        S.years[it.y].months[it.m].tx.push({id:uid(),date:it.date,desc:(it.desc||it.name||it.purpose||'Umsatz').slice(0,80),amount:Math.abs(it.amount),catId:it.catId,paid:true,bk:it.bk,src,cp:it.name,note:it.purpose.slice(0,140),imp:imp.id,impNew:1});n++;
       }
       const last=A.items.map(i=>i.date).sort().pop();if(last&&S.years[Number(last.slice(0,4))]){S.activeYear=Number(last.slice(0,4));view.m=Number(last.slice(5,7))-1}
       imp.n=n;imp.mt=mt;S.imports=[imp,...(S.imports||[])].slice(0,15);
@@ -1442,34 +1503,67 @@ function render(){
   if(view.tab==='year')drawYear();
 }
 /* ---------- Sparen & Anlagen ---------- */
-const AKINDS=[['savings','Sparkonto / Tagesgeld','#3FB57A'],['fixed','Festgeld','#7FD3A4'],['etf','ETF / Aktien-Depot','#D4AF37'],['other','Sonstige Anlage','#A9C8AE']];
+const AKINDS=[['savings','Sparkonto / Tagesgeld','#3FB57A'],['fixed','Festgeld','#7FD3A4'],['etf','ETF / Aktien-Depot','#D4AF37'],['pension','Altersvorsorge-Depot','#C99A3B'],['other','Sonstige Anlage','#A9C8AE']];
 const akind=k=>AKINDS.find(x=>x[0]===k)||AKINDS[3];
-const isDepot=a=>a.kind==='etf';
-const ETYPES={balance:'Kontostand',interest:'Zinsen / Ertrag',deposit:'Einzahlung',withdraw:'Auszahlung',tx:'Sparbuchung'};
+const isDepot=a=>a.kind==='etf'||a.kind==='pension';
+const ETYPES={grant:'Zuzahlung',balance:'Kontostand',interest:'Zinsen / Ertrag',deposit:'Einzahlung',withdraw:'Auszahlung',tx:'Sparbuchung'};
 const savCats=()=>S.cats.filter(c=>typeMap[c.typeId]?.kind==='savings');
 function assetEvents(a){
   const ev=(a.entries||[]).map(e=>({...e,manual:true}));
   const cs=new Set(a.catIds||[]);
   if(cs.size)for(const [y,yd] of Object.entries(S.years))yd.months.forEach((m,mi)=>{for(const t of m.tx)if(cs.has(t.catId)&&t.paid){ev.push({id:'t'+t.id,type:'tx',date:t.date||`${y}-${pad(mi+1)}-01`,amount:Math.abs(t.amount),note:t.desc,txId:t.id,catId:t.catId})}});
   for(const e of ev)if(e.type==='tx'){const b=ev.find(x=>x.type==='balance'&&x.date===e.date&&(x.seen||[]).includes(e.txId));e.at=b?(b.at||0)-1:9e15}
+  ev.push(...assetGrants(a,ev));
+  for(const e of ev)if(e.type==='grant'){const b=ev.find(x=>x.type==='balance'&&x.date===e.date&&((x.seen||[]).includes(e.gid)||(e.gat&&(x.at||0)<e.gat)));e.at=b?(b.at||0)-0.5:(e.depAt!=null?e.depAt+0.1:9e15+1)}
   ev.sort((x,y)=>(x.date||'').localeCompare(y.date||'')||((x.at||0)-(y.at||0)));
   let bal=0,lastBal=null;for(const e of ev){if(e.type==='balance'){e.diff=round2(e.amount-bal);bal=e.amount;lastBal=e}else if(e.type==='withdraw')bal-=e.amount;else bal+=e.amount;e.after=round2(bal)}
   return {ev,bal:round2(bal),lastBal};
 }
-const assetSeen=(a,date)=>{const cs=new Set(a.catIds||[]),out=[];for(const yd of Object.values(S.years))for(const m of yd.months)for(const t of m.tx)if(cs.has(t.catId)&&t.paid&&(t.date||'')<=date)out.push(t.id);return out};
+const assetSeen=(a,date)=>{const cs=new Set(a.catIds||[]),out=[];for(const yd of Object.values(S.years))for(const m of yd.months)for(const t of m.tx)if(cs.has(t.catId)&&t.paid&&(t.date||'')<=date)out.push(t.id);for(const e of assetEvents(a).ev)if(e.type==='grant'&&e.date<=date)out.push(e.gid);return out};
+function grantLabel(g){return g.mode==='pct'?`${String(g.pct).replace('.',',')} % jeder Einzahlung${g.cap?` (max. ${EUR0.format(g.cap)}/Jahr)`:''}`:`${EUR.format(g.amount)} ${freqLabel(g.freq).toLowerCase()}`}
+function assetGrants(a,ev,until){
+  until=until||todayStr();const out=[];
+  for(const g of a.grants||[]){if(!g.start)continue;const end=g.end&&g.end<until?g.end:until;
+    if(g.mode==='pct'){const used={};for(const e of ev){if(!(e.type==='tx'||e.type==='deposit'))continue;if(e.date<g.start||e.date>end)continue;const y=e.date.slice(0,4);let v=round2(e.amount*g.pct/100);if(g.cap){v=Math.max(0,Math.min(v,round2(g.cap-(used[y]||0))))}if(!v)continue;used[y]=round2((used[y]||0)+v);out.push({id:'g'+g.id+e.id,gid:'g:'+g.id+':'+(e.txId||e.id),type:'grant',date:e.date,amount:v,note:g.label||'Zuzahlung',depAt:e.at,gat:g.at})}}
+    else for(const d of occurrences({start:g.start,freq:g.freq,end:g.end||null},end))out.push({id:'g'+g.id+d,gid:'g:'+g.id+':'+d,type:'grant',date:d,amount:round2(g.amount),note:g.label||'Zuzahlung',gat:g.at})}
+  return out;
+}
+function grantSheet(a,g){
+  const isNew=!g;g=g||{id:uid(),label:a.kind==='pension'?'Staatliche Zulage':'Zuzahlung',mode:'fixed',amount:'',freq:'m12',pct:'',cap:'',start:todayStr(),end:null};
+  openSheet(`<h3>${isNew?'Regelmäßige Zuzahlung':'Zuzahlung bearbeiten'}<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3><p><b style="color:var(--ink)">${esc(a.name)}</b> · z. B. staatliche Zulage, Arbeitgeberzuschuss, Prämie</p>
+   <form id="gf"><label class="field"><span>Bezeichnung</span><input class="inp" id="g-l" value="${esc(g.label)}" maxlength="50" required></label>
+   <div class="seg"><button type="button" data-k="fixed" class="${g.mode!=='pct'?'on in':''}">Fester Betrag</button><button type="button" data-k="pct" class="${g.mode==='pct'?'on in':''}">% der Einzahlungen</button></div>
+   <div id="g-fixed" ${g.mode==='pct'?'hidden':''}><div class="pair"><label class="field"><span>Betrag in €</span><input class="inp amtin num" id="g-a" inputmode="decimal" placeholder="0,00" value="${esc(amtStr(g.amount))}"></label>
+     <label class="field"><span>Rhythmus</span><select class="inp" id="g-f">${FREQS.filter(f=>f[0]!=='none').map(f=>`<option value="${f[0]}" ${f[0]===g.freq?'selected':''}>${f[1]}</option>`).join('')}</select></label></div></div>
+   <div id="g-pct" ${g.mode==='pct'?'':'hidden'}><div class="pair"><label class="field"><span>Prozent jeder Einzahlung</span><input class="inp num" id="g-p" inputmode="decimal" placeholder="z. B. 20" value="${esc(String(g.pct||'').replace('.',','))}"></label>
+     <label class="field"><span>Höchstens pro Jahr in € (optional)</span><input class="inp num" id="g-c" inputmode="decimal" placeholder="ohne Grenze" value="${esc(g.cap?amtStr(g.cap):'')}"></label></div>
+     <p class="hint" style="margin:0 2px 10px">Wird zu jeder Einzahlung auf dieses Depot automatisch dazugerechnet – aus verknüpften Sparbuchungen und manuellen Einzahlungen.</p></div>
+   <div class="pair"><label class="field"><span id="g-sl">${g.mode==='pct'?'Gilt ab':'Erste Zahlung am'}</span><input class="inp" type="date" id="g-s" value="${esc(g.start)}" required></label><label class="field"><span>Endet am (optional)</span><input class="inp" type="date" id="g-e" value="${esc(g.end||'')}"></label></div>
+   <p class="hint" style="margin:0 2px 10px">Zuzahlungen werden automatisch eingetragen, sobald ihr Datum erreicht ist – auch rückwirkend.</p>
+   <div class="err" id="g-err"></div><div class="btns">${isNew?'':`<button type="button" class="btn danger" id="g-del">${ic('trash',18)} Löschen</button>`}<button class="btn gold">Speichern</button></div></form>`,s=>{
+    const q=x=>s.querySelector(x);let mode=g.mode==='pct'?'pct':'fixed';
+    s.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.k;s.querySelectorAll('.seg button').forEach(x=>x.className=x.dataset.k===mode?'on in':'');q('#g-fixed').hidden=mode==='pct';q('#g-pct').hidden=mode!=='pct';q('#g-sl').textContent=mode==='pct'?'Gilt ab':'Erste Zahlung am'}));
+    q('#gf').addEventListener('submit',e=>{e.preventDefault();const err=m=>{q('#g-err').textContent=m};const n={...g,label:q('#g-l').value.trim()||'Zuzahlung',mode,start:q('#g-s').value,end:q('#g-e').value||null};
+      if(!n.start)return err('Bitte ein Startdatum wählen.');if(n.end&&n.end<n.start)return err('Das Enddatum liegt vor dem Start.');
+      if(mode==='fixed'){const v=parseAmt(q('#g-a').value);if(!isFinite(v)||!v)return err('Bitte einen gültigen Betrag eingeben.');n.amount=round2(Math.abs(v));n.freq=q('#g-f').value;delete n.pct;delete n.cap}
+      else{const p=parseAmt(q('#g-p').value);if(!isFinite(p)||p<=0)return err('Bitte einen gültigen Prozentwert eingeben.');n.pct=round2(p);const c=q('#g-c').value.trim()?parseAmt(q('#g-c').value):0;if(!isFinite(c))return err('Bitte eine gültige Obergrenze eingeben.');n.cap=c?round2(Math.abs(c)):0;delete n.amount;delete n.freq}
+      if(!n.at)n.at=Date.now();a.grants=a.grants||[];const i=a.grants.findIndex(x=>x.id===n.id);if(i>=0)a.grants[i]=n;else a.grants.push(n);touch();closeSheet();render();assetDetail(a);toast(isNew?'Zuzahlung eingerichtet':'Gespeichert')});
+    const d=q('#g-del');d&&d.addEventListener('click',async()=>{closeSheet();if(!await ask('Zuzahlung löschen?','Alle automatisch berechneten Zuzahlungen dieser Regel werden aus dem Verlauf entfernt. Stände, die du selbst eingetragen hast, bleiben.','Löschen',true)){assetDetail(a);return}a.grants=a.grants.filter(x=>x.id!==g.id);touch();render();assetDetail(a);toast('Zuzahlung gelöscht')});
+  });
+}
 function plannedFor(a){const cs=new Set(a.catIds||[]);if(!cs.size)return 0;const td=todayStr();let s=0;for(const yd of Object.values(S.years))for(const m of yd.months)for(const t of m.tx)if(cs.has(t.catId)&&!t.paid)s+=Math.abs(t.amount);return round2(s)}
 function vAssets(){
   const A=S.assets||[];const yr=String(new Date().getFullYear());
   const data=A.map(a=>({a,...assetEvents(a)}));
   const total=data.reduce((s,d)=>s+d.bal,0);
   const sumKind=ks=>data.filter(d=>ks.includes(d.a.kind)).reduce((s,d)=>s+d.bal,0);
-  let dep=0,int=0,perf=0;for(const d of data)for(const e of d.ev)if((e.date||'').startsWith(yr)){if(e.type==='tx'||e.type==='deposit')dep+=e.amount;else if(e.type==='withdraw')dep-=e.amount;else if(e.type==='interest')int+=e.amount;else if(e.type==='balance'&&e!==d.ev.find(x=>x.type==='balance'))perf+=e.diff}
+  let dep=0,int=0,perf=0,grant=0;for(const d of data)for(const e of d.ev)if((e.date||'').startsWith(yr)){if(e.type==='tx'||e.type==='deposit')dep+=e.amount;else if(e.type==='withdraw')dep-=e.amount;else if(e.type==='interest')int+=e.amount;else if(e.type==='grant')grant+=e.amount;else if(e.type==='balance'&&e!==d.ev.find(x=>x.type==='balance'))perf+=e.diff}
   const parts=data.filter(d=>d.bal>0).map(d=>({n:d.a.name,c:akind(d.a.kind)[2],v:d.bal}));
   const unlinked=savCats().filter(c=>!A.some(a=>(a.catIds||[]).includes(c.id)));
   return `<div class="yhead"><h1>Sparen &amp; Anlagen</h1><button class="btn gold" data-a="ast-new">${ic('plus',18)} Konto / Depot</button></div>
   <section class="ahero"><div class="ah-main"><div class="lbl">Gesamtvermögen</div><div class="big num">${money(total)}</div>
-    <div class="ah-row"><span>Sparkonten <b class="num">${money(sumKind(['savings','fixed']))}</b></span><span>Anlagen <b class="num">${money(sumKind(['etf','other']))}</b></span></div>
-    <div class="ah-row sm"><span>${yr} eingezahlt <b class="num">${money(dep,{sign:1})}</b></span><span>Zinsen &amp; Erträge <b class="num">${money(int,{sign:1})}</b></span>${perf?`<span>Wertänderung <b class="num" style="color:${perf>=0?'var(--green)':'var(--bad)'}">${money(perf,{sign:1})}</b></span>`:''}</div></div>
+    <div class="ah-row"><span>Sparkonten <b class="num">${money(sumKind(['savings','fixed']))}</b></span><span>Anlagen <b class="num">${money(sumKind(['etf','pension','other']))}</b></span></div>
+    <div class="ah-row sm"><span>${yr} eingezahlt <b class="num">${money(dep,{sign:1})}</b></span><span>Zinsen &amp; Erträge <b class="num">${money(int,{sign:1})}</b></span>${grant?`<span>Zuzahlungen <b class="num">${money(grant,{sign:1})}</b></span>`:''}${perf?`<span>Wertänderung <b class="num" style="color:${perf>=0?'var(--green)':'var(--bad)'}">${money(perf,{sign:1})}</b></span>`:''}</div></div>
     <div class="ah-donut">${total>0&&parts.length>1?donut(parts,parts.reduce((s,p)=>s+p.v,0),['Vermögen',S.prefs.hide?'•••':EUR0.format(total)]):''}</div></section>
   ${!A.length?`<section class="card aempty"><h2>Noch keine Konten</h2><p>Lege deine Sparkonten und Depots an und trage den aktuellen Stand ein. Buchungen aus dem Bereich <b>Sparen</b> werden danach automatisch dazugerechnet.</p><button class="btn gold" data-a="ast-new">${ic('plus',18)} Erstes Konto anlegen</button></section>`:''}
   <div class="agrid">${data.map(({a,bal,lastBal,ev})=>{const k=akind(a.kind),pl=plannedFor(a),since=lastBal?ev.filter(e=>e.date>lastBal.date||(e.date===lastBal.date&&e.type!=='balance'&&ev.indexOf(e)>ev.indexOf(lastBal))):ev;const add=since.reduce((s,e)=>s+(e.type==='withdraw'?-e.amount:e.type==='balance'?0:e.amount),0);
@@ -1477,7 +1571,7 @@ function vAssets(){
     return `<section class="card acard" data-a="ast-open" data-id="${esc(a.id)}" role="button" tabindex="0"><h2><span class="adot" style="background:${k[2]}"></span>${esc(a.name)}<small>${esc(k[1])}</small></h2>
      <div class="abal num">${money(bal)}</div>
      <div class="ameta">${lastBal?`${isDepot(a)?'Depotwert':'Kontostand'} vom ${fmtDate(lastBal.date)}${lastBal.date.slice(2,4)}${Math.abs(add)>=0.005?` · seitdem ${money(add,{sign:1})}`:''}`:'Noch kein Stand eingetragen'}</div>
-     <div class="ameta">${cats.length?`${ic('repeat',13)} automatisch aus: ${esc(cats.join(', '))}${pl?` · noch ${money(pl)} geplant`:''}`:'<span style="color:var(--dim)">Keine Spar-Kategorie verknüpft</span>'}</div>
+     <div class="ameta">${cats.length?`${ic('repeat',13)} automatisch aus: ${esc(cats.join(', '))}${pl?` · noch ${money(pl)} geplant`:''}`:'<span style="color:var(--dim)">Keine Spar-Kategorie verknüpft</span>'}</div>${(a.grants||[]).length?`<div class="ameta">${ic('plus',13)} ${a.grants.map(g=>esc(g.label)+': '+esc(grantLabel(g))).join(' · ')}</div>`:''}
      <div class="aacts"><button class="btn" data-a="ast-entry" data-id="${esc(a.id)}" data-t="balance">${ic('pen',16)} ${isDepot(a)?'Depotwert':'Kontostand'}</button><button class="btn" data-a="ast-entry" data-id="${esc(a.id)}" data-t="interest">${ic('plus',16)} ${isDepot(a)?'Dividende':'Zinsen'}</button><button class="btn" data-a="ast-entry" data-id="${esc(a.id)}" data-t="deposit">${ic('repeat',16)} Ein-/Auszahlung</button></div></section>`}).join('')}</div>
   ${A.length&&unlinked.length?`<p class="hint" style="margin:14px 4px">${ic('repeat',14)} Nicht verknüpfte Spar-Kategorien: ${esc(unlinked.map(c=>c.name).join(', '))}. Öffne ein Konto und wähle unter „Bearbeiten“ die passende Kategorie, damit Buchungen automatisch dazugerechnet werden.</p>`:''}`;
 }
@@ -1523,12 +1617,14 @@ function assetEntrySheet(a,type){
 }
 function assetDetail(a){
   const {ev,bal}=assetEvents(a);const k=akind(a.kind);
-  const row=e=>{const lab=e.type==='balance'?(isDepot(a)?'Depotwert':'Kontostand')+' festgelegt':e.type==='tx'?'Sparbuchung':ETYPES[e.type];
+  const row=e=>{const lab=e.type==='balance'?(isDepot(a)?'Depotwert':'Kontostand')+' festgelegt':e.type==='tx'?'Sparbuchung':e.type==='grant'?(e.note||'Zuzahlung'):ETYPES[e.type];if(e.type==='grant')e={...e,note:'automatisch'};
     const amt=e.type==='balance'?`<b class="num">${money(e.amount)}</b>${Math.abs(e.diff||0)>=0.005&&ev.indexOf(e)>0?`<small class="num" style="color:${e.diff>=0?'var(--green)':'var(--bad)'}">${money(e.diff,{sign:1})}</small>`:''}`:`<b class="num" style="color:${e.type==='withdraw'?'var(--bad)':'var(--green)'}">${e.type==='withdraw'?'−':'+'}${money(e.amount).replace('-','')}</b><small class="num">= ${money(e.after)}</small>`;
     return `<div class="aev"><div class="t"><b>${esc(lab)}</b><small>${e.date?fmtDate(e.date)+e.date.slice(2,4):''}${e.note?' · '+esc(e.note):''}${e.type==='tx'&&catMap[e.catId]?' · '+esc(catMap[e.catId].name):''}</small></div><div class="av">${amt}</div>${e.manual?`<button class="iconbtn" data-a="ast-del-e" data-id="${esc(a.id)}" data-e="${esc(e.id)}" aria-label="Eintrag löschen">${ic('trash',16)}</button>`:'<span class="aev-sp"></span>'}</div>`};
   openSheet(`<h3><span class="adot" style="background:${k[2]}"></span>${esc(a.name)}<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3>
    <p>${esc(k[1])} · aktuell <b class="num" style="color:var(--gold2)">${money(bal)}</b></p>
    <div class="aacts" style="margin-bottom:12px"><button class="btn" data-a="ast-entry" data-id="${esc(a.id)}" data-t="balance">${ic('pen',16)} ${isDepot(a)?'Depotwert':'Kontostand'}</button><button class="btn" data-a="ast-entry" data-id="${esc(a.id)}" data-t="interest">${ic('plus',16)} ${isDepot(a)?'Dividende':'Zinsen'}</button><button class="btn" data-a="ast-entry" data-id="${esc(a.id)}" data-t="deposit">${ic('repeat',16)} Ein-/Auszahlung</button><button class="btn ghost" data-a="ast-edit" data-id="${esc(a.id)}">Bearbeiten</button></div>
+   <div class="agr"><div class="agr-h"><b>Regelmäßige Zuzahlungen</b><button class="btn" data-a="ast-grant" data-id="${esc(a.id)}">${ic('plus',16)} Zuzahlung</button></div>
+    ${(a.grants||[]).length?a.grants.map(g=>`<button class="agr-r" data-a="ast-grant" data-id="${esc(a.id)}" data-g="${esc(g.id)}"><span><b>${esc(g.label)}</b><small>${esc(grantLabel(g))} · ab ${fmtDate(g.start)}${g.start.slice(2,4)}${g.end?' bis '+fmtDate(g.end)+g.end.slice(2,4):''}</small></span>${ic('pen',16)}</button>`).join(''):`<p class="hint" style="margin:4px 0 0">z. B. staatliche Zulage beim Altersvorsorgedepot oder ein Arbeitgeberzuschuss – wird automatisch dazugerechnet.</p>`}</div>
    <div class="aevs">${ev.length?ev.slice().reverse().map(row).join(''):'<p class="empty">Noch keine Einträge.</p>'}</div>`);
 }
 const findAsset=id=>(S.assets||[]).find(a=>a.id===id);
@@ -1921,6 +2017,7 @@ const ACT={
   'ms-logout':async()=>{if(!await ask('OneDrive trennen?','Die Daten bleiben auf diesem Gerät und in OneDrive erhalten. Änderungen werden aber nicht mehr abgeglichen, bis du wieder verbindest.','Trennen'))return;tok.del();setSync('signedout');render()},
   'sync-now':()=>syncNow(true),
   'ast-new':()=>assetSheet(null),
+  'ast-grant':b=>{const a=findAsset(b.dataset.id);if(!a)return;const g=b.dataset.g?(a.grants||[]).find(x=>x.id===b.dataset.g):null;closeSheet();grantSheet(a,g)},
   'ast-edit':b=>{const a=findAsset(b.dataset.id);closeSheet();a&&assetSheet(a)},
   'ast-open':(b,e)=>{if(e&&e.target.closest('button'))return;const a=findAsset(b.dataset.id);a&&assetDetail(a)},
   'ast-entry':(b,e)=>{e&&e.stopPropagation();const a=findAsset(b.dataset.id);if(!a)return;if(!$('#sheetw').hidden)closeSheet();assetEntrySheet(a,b.dataset.t)},
