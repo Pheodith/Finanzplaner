@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0A0A0B">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="20270101-1146">
+<meta name="app-version" content="20270101-1209">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -103,6 +103,9 @@ select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50
 .wrow{padding:14px;border-radius:14px;border:1px solid var(--line2);background:var(--card);margin-bottom:10px}.wrow .field{margin-bottom:8px}.wrow .linkbtn{padding:2px 0}
 .trio{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px}@media (max-width:520px){.trio{grid-template-columns:1fr 1fr}.trio .field:first-child{grid-column:1/-1}}
 .brw{padding:10px 0;border-top:1px solid var(--line2)}
+.bflip{border:1px dashed var(--line2);background:transparent;border-radius:8px;padding:2px 6px;cursor:pointer;font:inherit;color:inherit}.bflip.in{color:var(--green)}.bflip svg{vertical-align:-1px;opacity:.6}
+.bbase{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--green);margin-top:2px}.bbase svg{flex:none}.bplus{font-style:normal;color:var(--dim);font-weight:600}
+.btot{font-size:12.5px;color:var(--muted);text-align:right;margin-top:6px}.btot b{color:var(--gold2)}.bbm{font-style:normal;color:var(--green);font-size:10px}
 .brh{display:flex;align-items:center;gap:8px}.brh span{flex:1;font-size:15px}.brh .b-v{width:120px;height:44px;text-align:right}.brh .b-mode{min-height:40px;padding:0 10px;font-size:13px;flex:none}
 .bmonths{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:8px}.bmonths label{display:grid;gap:2px;font-size:11px;color:var(--muted)}.bmonths .inp{height:40px;padding:0 6px;text-align:right;font-size:14px}
 @media (max-width:520px){.bmonths{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -676,6 +679,75 @@ function applyImport(imp,fresh){
   S.types=imp.types.sort((a,b)=>a.id-b.id);S.cats=imp.cats;S.years[imp.year]={start:imp.start,months:imp.months};S.activeYear=imp.year;
 }
 
+/* ---------- Kontoauszug als PDF ---------- */
+let pdfLib=null;
+async function loadPdfJs(){
+  if(pdfLib)return pdfLib;
+  const imp=async f=>{try{return await import(new URL(f,location.href).href)}catch(e){const r=await fetch(f);if(!r.ok)throw new Error('PDF-Modul fehlt');const u=URL.createObjectURL(new Blob([await r.text()],{type:'text/javascript'}));return import(u)}};
+  const [lib,wk]=await Promise.all([imp('pdf.min.mjs'),imp('pdf.worker.min.mjs')]);
+  globalThis.pdfjsWorker=wk; // im Hauptthread ausführen (kein separater Worker nötig)
+  pdfLib=lib;return lib;
+}
+async function pdfLines(buf){
+  const lib=await loadPdfJs();
+  const doc=await lib.getDocument({data:new Uint8Array(buf),isEvalSupported:false,useSystemFonts:true,disableFontFace:true}).promise;
+  const pages=[];
+  for(let p=1;p<=doc.numPages;p++){
+    const pg=await doc.getPage(p);const tc=await pg.getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.replace(/\s+/g,' ').trim(),x:i.transform[4],y:i.transform[5],w:i.width||0,h:Math.abs(i.transform[3])||10}));
+    items.sort((a,b)=>b.y-a.y||a.x-b.x);
+    const lines=[];
+    for(const it of items){const L=lines.find(l=>Math.abs(l.y-it.y)<=Math.max(2,it.h*0.35));if(L)L.items.push(it);else lines.push({y:it.y,items:[it]})}
+    for(const l of lines){l.items.sort((a,b)=>a.x-b.x);l.text=l.items.map(i=>i.s).join(' ')}
+    lines.sort((a,b)=>b.y-a.y);pages.push(lines);
+  }
+  return pages;
+}
+const PAMT=/^([+\-−])?\s?(\d{1,3}(?:[.\s]\d{3})*|\d+),(\d{2})\s?([+\-−]|S|H)?(?:\s?(?:EUR|€))?$/i;
+function parsePdfStatement(pages){
+  const all=pages.flat().map(l=>l.text).join('\n');
+  const full=[...all.matchAll(/\b(\d{2})\.(\d{2})\.(\d{4})\b/g)].map(m=>`${m[3]}-${m[2]}-${m[1]}`).filter(d=>!isNaN(Date.parse(d))).sort();
+  const ref=full.length?full[full.length-1]:todayStr();
+  const mkDate=(d,m,y)=>{if(y){y=Number(y);if(y<100)y+=2000;return `${y}-${pad(m)}-${pad(d)}`}let yy=Number(ref.slice(0,4));let s=`${yy}-${pad(m)}-${pad(d)}`;if((Date.parse(s)-Date.parse(ref))/864e5>40)s=`${yy-1}-${pad(m)}-${pad(d)}`;return s};
+  const SKIP=/kontostand|saldo|ubertrag|summe|zwischensumme|kontoauszug|seite \d|blatt \d|anfangsbestand|endbestand/;
+  const STOP=/^(seite|blatt|iban|bic|bitte|hinweis|kontoauszug|alter kontostand|neuer kontostand|ubertrag|summe|gesamt|deutsche kreditbank|targobank|volksbank|raiffeisenbank|sparkasse)\b/;
+  const out=[];let cols=null,uncertain=0,cur=null;
+  const amtOf=l=>{const its=l.items,n=its.length,TOK=/^([+\-−]|S|H|EUR|€)$/i;
+    for(let k=n-1;k>=Math.max(0,n-3);k--){const x=its[k].x+its[k].w;
+      // Betrag evtl. mit getrenntem Vorzeichen/Währung dahinter
+      for(let j=k;j>=Math.max(0,k-2);j--){const tail=its.slice(j+1,k+1);if(!tail.every(t=>TOK.test(t.s)))break;const s=[its[j].s,...tail.map(t=>t.s)].join(' ');const m=s.match(PAMT);if(m)return {m,x,idx:j}}
+      // Betrag am Ende eines Elements mit Text davor
+      const m2=its[k].s.match(/(?:^|\s)([+\-−]?\s?\d{1,3}(?:\.\d{3})*,\d{2}\s?(?:[+\-−]|S|H)?)$/i);if(m2&&k===n-1){const m=m2[1].trim().match(PAMT);if(m)return {m,x,idx:k,part:its[k].s.slice(0,its[k].s.length-m2[1].length).trim()}}
+      if(!TOK.test(its[k].s))break}
+    return null};
+  const finish=()=>{if(!cur)return;const name=cur.name||cur.extra.shift()||'';out.push([cur.date,String(cur.amt).replace('.',','),name.slice(0,80),[cur.type,...cur.extra].filter(Boolean).join(' ').replace(/\s+/g,' ').trim().slice(0,200)]);cur=null};
+  for(const lines of pages){
+    for(const l of lines){
+      const t=norm(l.text);
+      // Kopfzeile mit Soll/Haben-Spalten merken
+      const hd={};for(const it of l.items){const n=norm(it.s);if(/^(soll|belastung|lastschrift|ausgang|abgang|ausgaben|auszahlung)( in eur| eur| €)?$/.test(n))hd.d=it.x+it.w;if(/^(haben|gutschrift|eingang|zugang|einnahmen|einzahlung)( in eur| eur| €)?$/.test(n))hd.c=it.x+it.w}
+      if(hd.d!=null&&hd.c!=null){cols=hd;finish();continue}
+      const dm=l.text.match(/^(\d{2})\.(\d{2})\.(\d{2,4})?/);const a=dm?amtOf(l):null;
+      if(dm&&a){
+        finish();if(SKIP.test(t))continue;
+        const m=a.m;let v=Number(m[2].replace(/[.\s]/g,'')+'.'+m[3]);const sg=(m[1]||m[4]||'').toUpperCase();
+        if(sg==='-'||sg==='−'||sg==='S')v=-v;else if(sg==='+'||sg==='H'){}
+        else if(cols){v=Math.abs(a.x-cols.c)<Math.abs(a.x-cols.d)?v:-v}
+        else{if(!/gutschrift|lohn|gehalt|eingang|erstattung|zinsen|rente|kindergeld|einzahlung|uberweisung von|habenzins/.test(t))v=-v;uncertain++}
+        let mid=l.items.slice(0,a.idx).map(i=>i.s).join(' ');if(a.part)mid+=' '+a.part;
+        mid=mid.replace(/^(\d{2}\.\d{2}\.(\d{2,4})?\s*){1,2}/,'').replace(/\b\d{2}\.\d{2}\.(\d{2,4})?\b/g,' ').replace(/\s+/g,' ').trim();
+        const tm=mid.match(/^(sepa[- ]?)?(basis-?lastschrift|lastschrift|kartenzahlung|kartenumsatz|karte|gutschrift|uberweisung|überweisung|dauerauftrag|echtzeit-?uberweisung|echtzeit-?überweisung|folgelastschrift|lohn\/gehalt|gehalt\/rente|zahlungseingang|abschluss|entgelt|bargeldauszahlung|auszahlung|einzahlung|debitk\.?|girocard|visa|mastercard)(\s+(einzug|an|von|gutschr\.?))?\b[:\s]*/i);
+        const type=tm?tm[0].trim():'';const name=tm?mid.slice(tm[0].length).trim():mid;
+        cur={date:mkDate(dm[1],dm[2],dm[3]),amt:round2(v),name,type,extra:[],y:l.y};continue}
+      if(cur){if(STOP.test(t)||SKIP.test(t)||cur.extra.length>=6||PAMT.test(l.text.trim())){finish();continue}
+        cur.extra.push(l.text.replace(/\s+/g,' ').trim())}
+    }
+    finish();
+  }
+  const bank=/targo/.test(norm(all))?'TARGOBANK':/volksbank|raiffeisen|vr[ -]?bank/.test(norm(all))?'Volksbank':/dkb|deutsche kreditbank/.test(norm(all))?'DKB':'';
+  return {rows:out,hi:-1,map:{date:0,amount:1,payee:2,purpose:3},bank,sh:-1,uncertain,pdf:true};
+}
+
 /* ---------- Bank-Import (CSV von DKB, TARGOBANK, Volksbank u. a.) ---------- */
 const norm=s=>String(s??'').toLowerCase().replace(/ß/g,'ss').normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 function decodeText(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf).replace(/^﻿/,'')}catch{return new TextDecoder('windows-1252').decode(buf)}}
@@ -800,7 +872,13 @@ function analyseBank(list,src,makeYears){
   return res;
 }
 async function bankImport(){
-  const f=await pickFile('.csv,text/csv,.txt');if(!f)return;
+  const f=await pickFile('.csv,text/csv,.txt,.pdf,application/pdf');if(!f)return;
+  if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
+    toast('PDF wird gelesen …');let parsed;
+    try{parsed=parsePdfStatement(await pdfLines(await f.arrayBuffer()))}catch(e){console.error(e);return toast(/password|passwort/i.test(String(e&&e.name||e))?'Das PDF ist passwortgeschützt.':'Das PDF konnte nicht gelesen werden.')}
+    if(!parsed.rows.length)return toast('Im PDF wurden keine Umsätze erkannt. Bitte nimm den CSV-Export, falls möglich.');
+    return bankPreview(parsed,parsed.map,f.name);
+  }
   let parsed;try{parsed=readBankCsv(await f.arrayBuffer())}catch{return toast('Datei konnte nicht gelesen werden.')}
   if(!parsed.rows.length)return toast('Die Datei ist leer.');
   if(parsed.hi<0||!parsed.map)return bankMap(parsed,f.name);
@@ -831,16 +909,18 @@ function bankPreview(parsed,map,fname,src0,makeYears0){
   let A=analyseBank(list,src,makeYears);
   const oy=Object.entries(A.otherYear);
   const catSel=it=>`<select class="inp bsel" data-i="${A.items.indexOf(it)}" aria-label="Kategorie">${catOptions(it.catId,it.amount>0?'in':'out')}</select>`;
-  const rowsHtml=A.items.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(it=>`<div class="bimp"><div class="bt"><b>${esc(it.name||it.purpose||'Umsatz')}</b><small>${fmtDate(it.date)}${it.date.slice(0,4)!=String(S.activeYear)?it.date.slice(2,4):''}${it.name&&it.purpose?' · '+esc(it.purpose.slice(0,60)):''}</small></div><div class="ba num ${it.amount>0?'in':''}">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))}</div>${it.match?`<div class="bplan">${ic('check',14)} Plan: ${esc(it.match.desc)}</div>`:catSel(it)}</div>`).join('');
+  const rowsHtml=A.items.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(it=>`<div class="bimp"><div class="bt"><b>${esc(it.name||it.purpose||'Umsatz')}</b><small>${fmtDate(it.date)}${it.date.slice(0,4)!=String(S.activeYear)?it.date.slice(2,4):''}${it.name&&it.purpose?' · '+esc(it.purpose.slice(0,60)):''}</small></div>${parsed.pdf&&!it.match?`<button type="button" class="ba num bflip ${it.amount>0?'in':''}" data-i="${A.items.indexOf(it)}" title="Tippen: Einnahme/Ausgabe tauschen">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))} ${ic('repeat',12)}</button>`:`<div class="ba num ${it.amount>0?'in':''}">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))}</div>`}${it.match?`<div class="bplan">${ic('check',14)} Plan: ${esc(it.match.desc)}</div>`:catSel(it)}</div>`).join('');
   openSheet(`<h3>Bankumsätze<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3>
    <p style="margin-bottom:10px">${esc(fname)}${parsed.bank?` · erkannt als <b>${parsed.bank}</b>`:''}</p>
    <label class="field"><span>Konto</span><select class="inp" id="bi-src">${ACC.map(a=>`<option ${a===src?'selected':''}>${a}</option>`).join('')}</select></label>
+   ${parsed.pdf?`<div class="note" style="margin-bottom:10px">${ic('file',18)}<span>Aus dem PDF gelesen. ${parsed.uncertain?`<b>Bei ${parsed.uncertain} ${parsed.uncertain===1?'Umsatz':'Umsätzen'} war nicht eindeutig, ob Einnahme oder Ausgabe.</b> `:''}Tippe auf einen Betrag, um Einnahme und Ausgabe zu tauschen.</span></div>`:''}
    <div class="bsum"><span><b>${A.items.length-A.matched}</b> neu</span>${A.matched?`<span><b>${A.matched}</b> mit Plan abgeglichen</span>`:''}${A.dupe?`<span><b>${A.dupe}</b> schon importiert</span>`:''}${pending?`<span><b>${pending}</b> vorgemerkt (übersprungen)</span>`:''}</div>
    ${oy.length?`<label class="sw" style="margin-bottom:12px"><span>${oy.map(([y,n])=>`${n} ${n===1?'Umsatz':'Umsätze'} aus ${y}`).join(', ')} – Jahr anlegen und übernehmen</span><input type="checkbox" id="bi-years" ${makeYears?'checked':''}></label>`:''}
    ${A.items.length?`<p style="font-size:13px">Kategorien sind Vorschläge. Was du änderst, merkt sich die App für die nächsten Importe.</p><div class="blist">${rowsHtml}</div>`:'<p>Alle Umsätze dieser Datei sind schon in der App. ✓</p>'}
    <div class="btns"><button class="btn ghost" data-a="sheet-no">Abbrechen</button>${A.items.length?`<button class="btn gold" id="bi-go">${A.items.length} übernehmen</button>`:''}</div>`,s=>{
     s.querySelector('#bi-src').addEventListener('change',e=>{closeSheet();bankPreview(parsed,map,fname,e.target.value,makeYears)});
     const yc=s.querySelector('#bi-years');yc&&yc.addEventListener('change',e=>{closeSheet();bankPreview(parsed,map,fname,src,e.target.checked)});
+    s.querySelectorAll('.bflip').forEach(b=>b.addEventListener('click',()=>{const it=A.items[Number(b.dataset.i)];it.amount=-it.amount;b.classList.toggle('in',it.amount>0);b.innerHTML=`${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))} ${ic('repeat',12)}`;const sel=s.querySelector(`.bsel[data-i="${b.dataset.i}"]`);if(sel){sel.innerHTML=catOptions(null,it.amount>0?'in':'out');it.catId=sel.value;it.changed=true}}));
     s.querySelectorAll('.bsel').forEach(x=>x.addEventListener('change',()=>{const it=A.items[Number(x.dataset.i)];it.catId=x.value;it.changed=true}));
     const go=s.querySelector('#bi-go');go&&go.addEventListener('click',()=>{
       let n=0,mt=0;
@@ -1185,16 +1265,18 @@ function wizard(){return new Promise(res=>{
     if(W.step===2){g.querySelectorAll('.brw').forEach(r=>{const id=r.dataset.id;const b=W.bud[id]||(W.bud[id]={});b.mode=r.querySelector('.b-mode').dataset.mode;b.v=r.querySelector('.b-v').value;b.months=[...r.querySelectorAll('.b-m')].map(x=>x.value);b.touched=true})}
     if(W.step===3){const old=firstDate();W.year=Number($('#w-y').value);W.startM=Number($('#w-m').value);W.start=$('#w-s').value;const nf=firstDate();if(nf!==old)for(const r of W.recur)if(r.start===old)r.start=nf}
   }
-  function prefillBudget(){
-    const until=W.year+'-12-31';
-    for(const c of onCats()){const b=W.bud[c.id];if(b&&b.touched)continue;
-      const m=Array(12).fill(0);
-      for(const r of W.recur){if(r.catId!==c.id)continue;const a=parseAmt(r.amount);if(!isFinite(a)||!a||!r.start)continue;
-        for(const d of occurrences({start:r.start,freq:r.freq,end:null},until))if(Number(d.slice(0,4))===W.year)m[Number(d.slice(5,7))-1]+=Math.abs(a)}
-      const same=m.every(x=>Math.abs(x-m[0])<0.005);
-      W.bud[c.id]={mode:same?'same':'month',v:m[0]?amtStr(m[0]):'',months:m.map(x=>x?amtStr(x):''),touched:false};
-    }
+  // Regelmäßige Posten je Kategorie und Monat (fließen automatisch ins Budget)
+  function recurBase(cid){
+    const until=W.year+'-12-31',m=Array(12).fill(0);
+    for(const r of W.recur||[]){if(r.catId!==cid)continue;const a=parseAmt(r.amount);if(!isFinite(a)||!a||!r.start)continue;
+      for(const d of occurrences({start:r.start,freq:r.freq,end:null},until))if(Number(d.slice(0,4))===W.year)m[Number(d.slice(5,7))-1]+=Math.abs(a)}
+    return m.map(round2);
   }
+  window.__wBase=recurBase;
+  function prefillBudget(){
+    for(const c of onCats()){const b=W.bud[c.id];if(b&&(b.touched||b.extra))continue;W.bud[c.id]={mode:'same',v:'',months:Array(12).fill(''),extra:true}}
+  }
+  const budVals=(c)=>{const b=W.bud[c.id],base=recurBase(c.id);return base.map((x,i)=>{const a=b?parseAmt((b.mode==='same'?b.v:b.months[i])||'0'):0;return round2(x+(isFinite(a)?Math.abs(a):0))})};
   const head=()=>`<div class="mark">${MARK(36)}<b>Finanzplaner</b></div>
     <div class="wsteps">${STEPS.map((s,i)=>`<div class="${i===W.step?'on':i<W.step?'done':''}"><i>${i<W.step?ic('check',13):i+1}</i><span>${s}</span></div>`).join('')}</div>`;
   const foot=(nextLabel)=>`<div class="obfoot"><button class="btn ghost" id="w-back">${W.step?'Zurück':'Abbrechen'}</button>${W.step===1||W.step===2?`<button class="btn ghost" id="w-skip">Überspringen</button>`:''}<button class="btn gold" id="w-next">${nextLabel}</button></div>`;
@@ -1222,9 +1304,10 @@ function wizard(){return new Promise(res=>{
     }
     if(W.step===2){
       prefillBudget();
-      const row=c=>{const b=W.bud[c.id]||{mode:'same',v:'',months:Array(12).fill('')};return `<div class="brw" data-id="${c.id}"><div class="brh"><span>${esc(c.name)}</span><input class="inp num b-v" inputmode="decimal" placeholder="0,00" value="${esc(b.v)}" ${b.mode==='month'?'hidden':''} aria-label="Betrag pro Monat"><button type="button" class="btn ghost b-mode" data-a="w-bmode" data-mode="${b.mode}">${b.mode==='month'?'Gleich jeden Monat':'Je Monat'}</button></div>
-        <div class="bmonths" ${b.mode==='month'?'':'hidden'}>${MSHORT.map((m,i)=>`<label><span>${m}</span><input class="inp num b-m" inputmode="decimal" placeholder="0" value="${esc(b.months[i]||'')}"></label>`).join('')}</div></div>`};
-      body=`<h1>Monatliches Budget</h1><p class="lead">Lege fest, wie viel du pro Monat einplanst. Aus deinen regelmäßigen Posten haben wir schon etwas vorausgefüllt. Für jede Kategorie kannst du einen festen Betrag nehmen oder jeden Monat einzeln festlegen – und später jederzeit ändern.</p>
+      const row=c=>{const b=W.bud[c.id]||{mode:'same',v:'',months:Array(12).fill('')};const base=recurBase(c.id),hasB=base.some(x=>x),sameB=base.every(x=>Math.abs(x-base[0])<0.005);
+        return `<div class="brw ${hasB?'hasb':''}" data-id="${c.id}"><div class="brh"><span>${esc(c.name)}${hasB?`<small class="bbase">${ic('repeat',13)} Regelmäßig ${sameB?EUR.format(base[0]):'Ø '+EUR.format(base.reduce((a,x)=>a+x,0)/12)} / Monat – schon eingerechnet</small>`:''}</span>${hasB?'<i class="bplus">+</i>':''}<input class="inp num b-v" inputmode="decimal" placeholder="${hasB?'zusätzlich':'0,00'}" value="${esc(b.v)}" ${b.mode==='month'?'hidden':''} aria-label="${hasB?'Zusätzliches Budget pro Monat':'Betrag pro Monat'}"><button type="button" class="btn ghost b-mode" data-a="w-bmode" data-mode="${b.mode}">${b.mode==='month'?'Gleich jeden Monat':'Je Monat'}</button></div>
+        <div class="bmonths" ${b.mode==='month'?'':'hidden'}>${MSHORT.map((m,i)=>`<label><span>${m}${base[i]?` <em class="bbm">${EUR0.format(base[i])}+</em>`:''}</span><input class="inp num b-m" inputmode="decimal" placeholder="${base[i]?'zusätzl.':'0'}" value="${esc(b.months[i]||'')}"></label>`).join('')}</div><div class="btot" ${hasB?'':'hidden'}></div></div>`};
+      body=`<h1>Monatliches Budget</h1><p class="lead">Lege fest, wie viel du pro Monat einplanst. Deine regelmäßigen Posten sind schon automatisch im Budget enthalten – trage hier nur ein, was <b>zusätzlich</b> dazukommt (z. B. Lebensmittel oder Freizeit). Für jede Kategorie kannst du einen festen Betrag nehmen oder jeden Monat einzeln festlegen – und später jederzeit ändern.</p>
       <h2 class="wh">Erwartete Einnahmen</h2>${onCats().filter(isI).map(row).join('')}
       <h2 class="wh">Ausgaben</h2>${types.filter(t=>t.kind!=='income').map(t=>{const cs=onCats().filter(c=>c.typeId===t.id);return cs.length?`<div class="ttl"><i class="dot" style="background:${t.color}"></i>${esc(t.name)}</div>${cs.map(row).join('')}`:''}).join('')}
       <div class="wsum" id="wsum"></div>${foot('Weiter')}`;
@@ -1234,14 +1317,15 @@ function wizard(){return new Promise(res=>{
       <div class="pair"><label class="field"><span>Jahr</span><select class="inp" id="w-y">${[y0-1,y0,y0+1].map(y=>`<option ${y===W.year?'selected':''}>${y}</option>`).join('')}</select></label>
       <label class="field"><span>Startmonat</span><select class="inp" id="w-m">${MONTHS.map((n,i)=>`<option value="${i}" ${i===W.startM?'selected':''}>${n}</option>`).join('')}</select></label></div>
       <label class="field"><span id="w-sl">Kontostand am 1. ${MONTHS[W.startM]}</span><input class="inp amtin num" id="w-s" inputmode="decimal" placeholder="0,00" value="${esc(W.start)}"></label>
-      <div class="note">${ic('check',18)}<span>${onCats().length} Kategorien · ${W.recur.filter(r=>isFinite(parseAmt(r.amount))&&r.catId).length} regelmäßige Posten · Budget für ${Object.entries(W.bud).filter(([id,b])=>onCats().some(c=>c.id===id)&&(b.mode==='same'?parseAmt(b.v||'0'):b.months.some(x=>parseAmt(x||'0')))).length} Kategorien</span></div>
+      <div class="note">${ic('check',18)}<span>${onCats().length} Kategorien · ${W.recur.filter(r=>isFinite(parseAmt(r.amount))&&r.catId).length} regelmäßige Posten · Budget für ${onCats().filter(c=>budVals(c).some(x=>x)).length} Kategorien</span></div>
       ${foot('App starten')}`;
     }
     g.innerHTML=`<div class="gcard wide">${head()}${body}</div>`;scrollTo(0,0);
     $('#w-back').onclick=()=>{collect();if(!W.step)return res(null);W.step--;render()};
     const sk=$('#w-skip');sk&&(sk.onclick=()=>{if(W.step===1)W.recur=[];W.step++;render()});
     $('#w-next').onclick=next;
-    if(W.step===2){const upd=()=>{collect();let i=0,o=0;for(const c of onCats()){const b=W.bud[c.id];if(!b)continue;const vals=b.mode==='same'?Array(12).fill(parseAmt(b.v||'0')||0):b.months.map(x=>parseAmt(x||'0')||0);const avg=vals.reduce((a,x)=>a+x,0)/12;if(isI(c))i+=avg;else o+=avg}
+    if(W.step===2){const upd=()=>{collect();let i=0,o=0;for(const c of onCats()){const vals=budVals(c);const avg=vals.reduce((a,x)=>a+x,0)/12;if(isI(c))i+=avg;else o+=avg;
+        const r=g.querySelector(`.brw[data-id="${c.id}"] .btot`);if(r&&!r.hidden){const same=vals.every(x=>Math.abs(x-vals[0])<0.005);r.innerHTML=`Budget gesamt: <b class="num">${same?EUR.format(vals[0]):'Ø '+EUR.format(avg)}</b> / Monat`}}
       $('#wsum').innerHTML=`<span>Ø Einnahmen <b>${EUR.format(i)}</b></span><span>Ø Ausgaben <b>${EUR.format(o)}</b></span><span>Ø übrig <b style="color:${i-o>=0?'var(--green)':'var(--bad)'}">${EUR.format(i-o)}</b></span>`};
       g.oninput=upd;upd();window.__wUpd=upd}else{g.oninput=null;window.__wUpd=null}
     if(W.step===3){const upd=()=>{$('#w-sl').textContent='Kontostand am 1. '+MONTHS[Number($('#w-m').value)]};$('#w-m').onchange=upd}
@@ -1254,7 +1338,7 @@ function wizard(){return new Promise(res=>{
     const st=parseAmt(W.start||'0');if(!isFinite(st))return toast('Bitte einen gültigen Kontostand eingeben.');
     const cats=onCats().map(c=>({id:c.id,name:c.name.trim(),typeId:c.typeId}));
     const months=emptyMonths();
-    for(const c of cats){const b=W.bud[c.id];if(!b)continue;for(let i=0;i<12;i++){const a=parseAmt((b.mode==='same'?b.v:b.months[i])||'0');if(isFinite(a)&&a)months[i].bud[c.id]=round2(Math.abs(a))}}
+    for(const c of cats){const vals=budVals(c);for(let i=0;i<12;i++)if(vals[i])months[i].bud[c.id]=vals[i]}
     const recur=W.recur.filter(r=>isFinite(parseAmt(r.amount))&&parseAmt(r.amount)&&r.catId&&r.start&&cats.some(c=>c.id===r.catId)).map(r=>({id:'r'+uid(),desc:r.desc||cats.find(c=>c.id===r.catId).name,amount:round2(Math.abs(parseAmt(r.amount))),catId:r.catId,freq:r.freq,start:r.start,end:null,skip:[]}));
     $('#w-next').disabled=true;$('#w-next').innerHTML='<span class="spin"></span> Verschlüssele …';
     res({v:1,activeYear:W.year,types,cats,recur,rules:[],years:{[W.year]:{start:round2(st),months}},prefs:{lock:5,hide:false,startM:W.startM},updatedAt:Date.now()});
@@ -1651,7 +1735,7 @@ function vMore(){
    <div class="srow"><div class="t"><b>Excel importieren</b><small>Ersetzt das Jahr aus der Datei</small></div><button class="btn" data-a="imp-xlsx">${ic('file',18)} Import</button></div>
    <div class="srow"><div class="t"><b>Backup exportieren</b><small>Verschlüsselte Datei – sicher in iCloud/OneDrive ablegbar</small></div><button class="btn" data-a="exp-backup">${ic('down',18)} Backup</button></div>
    <div class="srow"><div class="t"><b>Backup wiederherstellen</b><small>Ersetzt alle aktuellen Daten</small></div><button class="btn" data-a="imp-backup">${ic('up',18)} Laden</button></div>
-   <div class="srow"><div class="t"><b>Bankumsätze importieren</b><small>CSV aus dem Online-Banking (DKB, TARGOBANK, Volksbank …)</small></div><button class="btn" data-a="bank-imp">${ic('up',18)} Import</button></div>
+   <div class="srow"><div class="t"><b>Bankumsätze importieren</b><small>CSV oder PDF-Kontoauszug (DKB, TARGOBANK, Volksbank …)</small></div><button class="btn" data-a="bank-imp">${ic('up',18)} Import</button></div>
    <div class="srow"><div class="t"><b>Als Excel exportieren</b><small>Im Aufbau deiner ursprünglichen Vorlage, z. B. wenn du die App nicht mehr nutzen möchtest</small></div><button class="btn" data-a="exp-xlsx">${ic('file',18)} Excel</button></div>
    <div class="srow"><div class="t"><b>Als CSV exportieren</b><small>Unverschlüsselt, für Excel</small></div><button class="btn" data-a="exp-csv">${ic('down',18)} CSV</button></div>
    <div class="srow"><div class="t"><b>Neues Jahr anlegen</b><small>Übernimmt Budgets und Endsaldo von ${Math.max(...Object.keys(S.years).map(Number))}</small></div><button class="btn" data-a="new-year">${ic('plus',18)} ${Math.max(...Object.keys(S.years).map(Number))+1}</button></div>
