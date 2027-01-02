@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0A0A0B">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="app-version" content="20270101-1439">
+<meta name="app-version" content="20270102-1634">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -120,6 +120,7 @@ select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50
 .aevs{display:grid;border:1px solid var(--line2);border-radius:14px;overflow:hidden}.aev{display:flex;align-items:center;gap:10px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line2)}.aev:last-child{border-bottom:0}
 .aev .t{flex:1;min-width:0;display:grid}.aev .t small{font-size:12px;color:var(--dim)}.aev .av{display:grid;text-align:right}.aev .av small{font-size:11.5px;color:var(--dim)}.aev-sp{width:40px;flex:none}
 #sheet h3 .adot{margin-right:8px}
+.bplan{display:flex;align-items:center;gap:6px}.bplan span{flex:1;min-width:0}.bplan em{font-style:normal;color:var(--dim)}.bunlink{background:none;border:1px solid var(--line2);border-radius:8px;color:var(--muted);font:inherit;font-size:12px;padding:3px 8px;cursor:pointer;flex:none}.bunlink:hover{color:var(--ink)}
 .bbase{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--green);margin-top:2px}.bbase svg{flex:none}.bplus{font-style:normal;color:var(--dim);font-weight:600}
 .btot{font-size:12.5px;color:var(--muted);text-align:right;margin-top:6px}.btot b{color:var(--gold2)}.bbm{font-style:normal;color:var(--green);font-size:10px}
 .brh{display:flex;align-items:center;gap:8px}.brh span{flex:1;font-size:15px}.brh .b-v{width:120px;height:44px;text-align:right}.brh .b-mode{min-height:40px;padding:0 10px;font-size:13px;flex:none}
@@ -932,19 +933,37 @@ function guessCat(r){
   return fb?.id||null;
 }
 function learnRule(r,catId){const k=ruleKey(r);if(!k||k.length<3)return;S.rules=(S.rules||[]).filter(x=>x.k!==k);S.rules.push({k,c:catId});if(S.rules.length>400)S.rules.shift()}
+const dayDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
+const STOPW=new Set(['gmbh','und','der','die','das','fur','von','bei','zahlung','lastschrift','uberweisung','kartenzahlung','gutschrift','sepa','basislastschrift','dauerauftrag','monat','januar','februar','marz','april','juni','juli','august','september','oktober','november','dezember','rechnung','beitrag','abschlag','einkauf','online','germany','deutschland','europe','markt','filiale']);
+const words=s=>norm(s).replace(/[^a-z0-9äöü ]/g,' ').split(' ').filter(w=>w.length>=3&&!STOPW.has(w)&&!/^\d+$/.test(w));
+function txtScore(t,r){const hay=' '+norm([r.name,r.purpose,r.desc].join(' ')).replace(/[^a-z0-9äöü ]/g,' ')+' ';const ws=[...new Set([...words(t.desc),...words(t.cp||''),...words(catMap[t.catId]?.name||'')])];let sc=0;for(const w of ws)if(hay.includes(' '+w)||hay.includes(w))sc+=w.length>=5?2:1;return sc}
 function analyseBank(list,src,makeYears){
   const keys=new Set(),seen={};for(const y of Object.values(S.years))for(const m of y.months)for(const t of m.tx)if(t.bk)keys.add(t.bk);
-  const res={items:[],dupe:0,otherYear:{},matched:0};const taken=new Set();
+  const res={items:[],dupe:0,otherYear:{},matched:0,merged:0,fuzzy:0};const taken=new Set();
+  const near=(y,m)=>{const out=[];for(const d of [-1,0,1]){let yy=y,mm=m+d;if(mm<0){yy--;mm=11}if(mm>11){yy++;mm=0}const M=S.years[yy]?.months[mm];if(M)for(const t of M.tx)out.push({t,y:yy,m:mm})}return out};
   for(const r of list){
     const base=[src,r.date,Math.round(r.amount*100),norm(r.name).slice(0,24),norm(r.purpose).slice(0,24)].join('|');
     seen[base]=(seen[base]||0)+1;const bk=base+'#'+seen[base];
     if(keys.has(bk)){res.dupe++;continue}
-    const y=Number(r.date.slice(0,4)),m=Number(r.date.slice(5,7))-1;
+    const y=Number(r.date.slice(0,4)),m=Number(r.date.slice(5,7))-1;const inc=r.amount>0,abs=Math.abs(r.amount);
+    const pool=near(y,m).filter(({t})=>!taken.has(t.id)&&isInc(t.catId)===inc&&!t.diffFor);
+    // 1) Schon aus einer anderen Datei importiert (z. B. erst CSV, dann PDF)?
+    const dup=pool.find(({t})=>t.bk&&t.src===src&&Math.abs(Math.abs(t.amount)-abs)<0.005&&t.date&&Math.abs(dayDiff(t.date,r.date))<=3);
+    if(dup){taken.add(dup.t.id);res.dupe++;continue}
     if(!S.years[y]&&!makeYears){res.otherYear[y]=(res.otherYear[y]||0)+1;continue}
-    let match=null;
-    if(S.years[y]){const inc=r.amount>0;const cands=S.years[y].months[m].tx.filter(t=>!t.bk&&!taken.has(t.id)&&Math.abs(t.amount-Math.abs(r.amount))<0.005&&isInc(t.catId)===inc).sort((a,b)=>a.paid-b.paid);
-      const hay=norm(r.name+' '+r.purpose);match=cands.find(t=>norm(t.desc).split(' ').some(w=>w.length>3&&hay.includes(w)))||cands[0]||null;if(match){taken.add(match.id);res.matched++}}
-    res.items.push({...r,bk,y,m,match,catId:match?match.catId:guessCat(r),changed:false});
+    // 2) Passende eigene Buchung (geplant oder schon von Hand erfasst) suchen
+    let best=null;
+    for(const c of pool){const t=c.t;if(t.bk)continue;
+      const dd=t.date?Math.abs(dayDiff(t.date,r.date)):(c.m===m&&c.y===y?0:99);
+      const txt=txtScore(t,r),ad=Math.abs(Math.abs(t.amount)-abs),rel=ad/Math.max(abs,1);
+      let ok=false,score=0;
+      if(ad<0.005){ok=(dd<=7||(c.m===m&&c.y===y))&&!(t.paid&&!txt&&dd>3);score=100+txt*5-dd}
+      else if(txt>=2&&dd<=12&&(rel<=0.15||ad<=5)){ok=true;score=50+txt*5-dd-rel*40}
+      if(ok&&(!best||score>best.score))best={t,score,fuzzy:ad>=0.005,ad};
+    }
+    const match=best?best.t:null;
+    if(match){taken.add(match.id);res.matched++;if(match.paid)res.merged++;if(best.fuzzy)res.fuzzy++}
+    res.items.push({...r,bk,y,m,match,fuzzy:best?.fuzzy||false,wasPaid:!!match?.paid,catId:match?match.catId:guessCat(r),changed:false});
   }
   return res;
 }
@@ -986,30 +1005,31 @@ function bankPreview(parsed,map,fname,src0,makeYears0){
   let A=analyseBank(list,src,makeYears);
   const oy=Object.entries(A.otherYear);
   const catSel=it=>`<select class="inp bsel" data-i="${A.items.indexOf(it)}" aria-label="Kategorie">${catOptions(it.catId,it.amount>0?'in':'out')}</select>`;
-  const rowsHtml=A.items.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(it=>`<div class="bimp"><div class="bt"><b>${esc(it.desc||it.name||it.purpose||'Umsatz')}</b><small>${fmtDate(it.date)}${it.date.slice(0,4)!=String(S.activeYear)?it.date.slice(2,4):''}${it.name&&norm(it.desc||'').indexOf(norm(it.name).slice(0,6))<0?' · '+esc(it.name.slice(0,40)):''}</small></div>${parsed.pdf&&!it.match?`<button type="button" class="ba num bflip ${it.amount>0?'in':''}" data-i="${A.items.indexOf(it)}" title="Tippen: Einnahme/Ausgabe tauschen">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))} ${ic('repeat',12)}</button>`:`<div class="ba num ${it.amount>0?'in':''}">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))}</div>`}${it.match?`<div class="bplan">${ic('check',14)} Plan: ${esc(it.match.desc)}</div>`:catSel(it)}</div>`).join('');
+  const rowsHtml=A.items.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(it=>`<div class="bimp"><div class="bt"><b>${esc(it.desc||it.name||it.purpose||'Umsatz')}</b><small>${fmtDate(it.date)}${it.date.slice(0,4)!=String(S.activeYear)?it.date.slice(2,4):''}${it.name&&norm(it.desc||'').indexOf(norm(it.name).slice(0,6))<0?' · '+esc(it.name.slice(0,40)):''}</small></div>${parsed.pdf&&!it.match?`<button type="button" class="ba num bflip ${it.amount>0?'in':''}" data-i="${A.items.indexOf(it)}" title="Tippen: Einnahme/Ausgabe tauschen">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))} ${ic('repeat',12)}</button>`:`<div class="ba num ${it.amount>0?'in':''}">${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))}</div>`}${it.match?`<div class="bplan" data-i="${A.items.indexOf(it)}">${ic('check',14)}<span>${it.wasPaid?'Schon erfasst – wird zusammengeführt':'Plan'}: <b>${esc(it.match.desc)}</b>${it.match.date?' · '+fmtDate(it.match.date):''}${it.fuzzy?` · <em>war ${EUR.format(Math.abs(it.match.amount))}</em>`:''}</span><button type="button" class="bunlink" data-i="${A.items.indexOf(it)}" title="Nicht zusammenführen, als neue Buchung übernehmen">Trennen</button></div>`:catSel(it)}</div>`).join('');
   openSheet(`<h3>Bankumsätze<button class="iconbtn" data-a="sheet-no" aria-label="Schließen">${ic('x')}</button></h3>
    <p style="margin-bottom:10px">${esc(fname)}${parsed.bank?` · erkannt als <b>${parsed.bank}</b>`:''}</p>
    <label class="field"><span>Konto</span><select class="inp" id="bi-src">${ACC.map(a=>`<option ${a===src?'selected':''}>${a}</option>`).join('')}</select></label>
    ${parsed.pdf?`<div class="note" style="margin-bottom:10px">${ic('file',18)}<span>Aus dem PDF gelesen. ${parsed.uncertain?`<b>Bei ${parsed.uncertain} ${parsed.uncertain===1?'Umsatz':'Umsätzen'} war nicht eindeutig, ob Einnahme oder Ausgabe.</b> `:''}Tippe auf einen Betrag, um Einnahme und Ausgabe zu tauschen.</span></div>`:''}
-   <div class="bsum"><span><b>${A.items.length-A.matched}</b> neu</span>${A.matched?`<span><b>${A.matched}</b> mit Plan abgeglichen</span>`:''}${A.dupe?`<span><b>${A.dupe}</b> schon importiert</span>`:''}${pending?`<span><b>${pending}</b> vorgemerkt (übersprungen)</span>`:''}</div>
+   <div class="bsum"><span><b>${A.items.length-A.matched}</b> neu</span>${A.matched-A.merged?`<span><b>${A.matched-A.merged}</b> mit Plan abgeglichen</span>`:''}${A.merged?`<span><b>${A.merged}</b> mit bestehenden Buchungen zusammengeführt</span>`:''}${A.dupe?`<span><b>${A.dupe}</b> schon importiert</span>`:''}${pending?`<span><b>${pending}</b> vorgemerkt (übersprungen)</span>`:''}</div>
    ${oy.length?`<label class="sw" style="margin-bottom:12px"><span>${oy.map(([y,n])=>`${n} ${n===1?'Umsatz':'Umsätze'} aus ${y}`).join(', ')} – Jahr anlegen und übernehmen</span><input type="checkbox" id="bi-years" ${makeYears?'checked':''}></label>`:''}
    ${A.items.length?`<p style="font-size:13px">Kategorien sind Vorschläge. Was du änderst, merkt sich die App für die nächsten Importe.</p><div class="blist">${rowsHtml}</div>`:'<p>Alle Umsätze dieser Datei sind schon in der App. ✓</p>'}
    <div class="btns"><button class="btn ghost" data-a="sheet-no">Abbrechen</button>${A.items.length?`<button class="btn gold" id="bi-go">${A.items.length} übernehmen</button>`:''}</div>`,s=>{
     s.querySelector('#bi-src').addEventListener('change',e=>{closeSheet();bankPreview(parsed,map,fname,e.target.value,makeYears)});
     const yc=s.querySelector('#bi-years');yc&&yc.addEventListener('change',e=>{closeSheet();bankPreview(parsed,map,fname,src,e.target.checked)});
+    s.querySelectorAll('.bunlink').forEach(b=>b.addEventListener('click',()=>{const it=A.items[Number(b.dataset.i)];if(!it||!it.match)return;A.matched--;if(it.wasPaid)A.merged--;it.match=null;it.fuzzy=false;it.wasPaid=false;it.catId=guessCat(it);const box=b.closest('.bplan');const w=document.createElement('div');w.innerHTML=catSel(it);const sel=w.firstElementChild;box.replaceWith(sel);sel.addEventListener('change',()=>{it.catId=sel.value;it.changed=true});toast('Wird als neue Buchung übernommen')}));
     s.querySelectorAll('.bflip').forEach(b=>b.addEventListener('click',()=>{const it=A.items[Number(b.dataset.i)];it.amount=-it.amount;b.classList.toggle('in',it.amount>0);b.innerHTML=`${it.amount>0?'+':'−'}${EUR.format(Math.abs(it.amount))} ${ic('repeat',12)}`;const sel=s.querySelector(`.bsel[data-i="${b.dataset.i}"]`);if(sel){sel.innerHTML=catOptions(null,it.amount>0?'in':'out');it.catId=sel.value;it.changed=true}}));
     s.querySelectorAll('.bsel').forEach(x=>x.addEventListener('change',()=>{const it=A.items[Number(x.dataset.i)];it.catId=x.value;it.changed=true}));
     const go=s.querySelector('#bi-go');go&&go.addEventListener('click',()=>{
       let n=0,mt=0;const imp={id:'i'+uid(),at:Date.now(),file:String(fname||'Import').slice(0,80),src,n:0,mt:0,restore:[],years:[],active:S.activeYear};
       for(const it of A.items){
         if(!S.years[it.y]){const prev=S.years[it.y-1];S.years[it.y]={start:0,months:prev?prev.months.map(m=>({tx:[],bud:{...m.bud},startOv:null})):emptyMonths()};imp.years.push(it.y)}
-        if(it.match){const o=it.match;imp.restore.push({id:o.id,v:Object.fromEntries(['paid','date','bk','src','cp','imp'].map(k=>[k,o[k]===undefined?null:o[k]]))});Object.assign(o,{paid:true,date:it.date,bk:it.bk,src,cp:it.name,imp:imp.id});mt++;continue}
+        if(it.match){const o=it.match;imp.restore.push({id:o.id,v:Object.fromEntries(['paid','date','bk','src','cp','imp','amount','note'].map(k=>[k,o[k]===undefined?null:o[k]]))});Object.assign(o,{paid:true,date:it.date,bk:it.bk,src,cp:it.name,imp:imp.id,amount:round2(Math.abs(it.amount))});if(!o.note&&it.purpose)o.note=it.purpose.slice(0,140);mt++;continue}
         if(it.changed&&it.catId)learnRule(it,it.catId);
         S.years[it.y].months[it.m].tx.push({id:uid(),date:it.date,desc:(it.desc||it.name||it.purpose||'Umsatz').slice(0,80),amount:Math.abs(it.amount),catId:it.catId,paid:true,bk:it.bk,src,cp:it.name,note:it.purpose.slice(0,140),imp:imp.id,impNew:1});n++;
       }
       const last=A.items.map(i=>i.date).sort().pop();if(last&&S.years[Number(last.slice(0,4))]){S.activeYear=Number(last.slice(0,4));view.m=Number(last.slice(5,7))-1}
       imp.n=n;imp.mt=mt;S.imports=[imp,...(S.imports||[])].slice(0,15);
-      touch();closeSheet();view.tab='month';render();toastAction(`${n} ${n===1?'Umsatz':'Umsätze'} übernommen${mt?`, ${mt} geplante${mt===1?'r':''} Posten als bezahlt markiert`:''}`,'Rückgängig',()=>undoImport(imp.id));
+      touch();closeSheet();view.tab='month';render();toastAction(`${n} ${n===1?'Umsatz':'Umsätze'} übernommen${mt?`, ${mt} mit bestehenden Buchungen abgeglichen`:''}`,'Rückgängig',()=>undoImport(imp.id));
     });
   });
 }
@@ -1235,7 +1255,7 @@ async function undoImport(id,confirm){
   if(confirm&&!await ask('Import rückgängig machen?',`„${imp.file}“ vom ${new Date(imp.at).toLocaleDateString('de-DE')}: ${imp.n} importierte Umsätze werden entfernt${imp.mt?` und ${imp.mt} geplante Posten wieder auf offen gesetzt`:''}. Buchungen, die du selbst angelegt hast, bleiben unverändert.`,'Rückgängig machen',true))return;
   let rm=0,rs=0;
   for(const y of Object.values(S.years))for(const m of y.months){const before=m.tx.length;m.tx=m.tx.filter(t=>!(t.imp===id&&t.impNew));rm+=before-m.tx.length}
-  for(const r of imp.restore){let t=null;for(const y of Object.values(S.years))for(const m of y.months){t=t||m.tx.find(x=>x.id===r.id)}if(!t)continue;for(const [k,v] of Object.entries(r.v)){if(v===null)delete t[k];else t[k]=v}rs++}
+  for(const r of imp.restore){let t=null,home=null;for(const [yk,y] of Object.entries(S.years))y.months.forEach((m,mi)=>{const f=m.tx.find(x=>x.id===r.id);if(f&&!t){t=f;home=[yk,mi]}});if(!t)continue;for(const [k,v] of Object.entries(r.v)){if(v===null)delete t[k];else t[k]=v}rs++;if(r.home&&(r.home[0]!=home[0]||r.home[1]!==home[1])&&S.years[r.home[0]]){const from=S.years[home[0]].months[home[1]];from.tx=from.tx.filter(x=>x!==t);S.years[r.home[0]].months[r.home[1]].tx.push(t)}}
   for(const y of imp.years||[]){const yd=S.years[y];if(yd&&yd.months.every(m=>!m.tx.length)){delete S.years[y];if(S.activeYear===y)S.activeYear=S.years[imp.active]?imp.active:Number(Object.keys(S.years).sort().pop())}}
   S.imports=S.imports.filter(x=>x.id!==id);touch();render();toast(`Import rückgängig gemacht – ${rm} ${rm===1?'Umsatz':'Umsätze'} entfernt${rs?`, ${rs} Posten wieder offen`:''}`);
 }
@@ -1913,7 +1933,7 @@ function vYear(){
      return [['Ø pro Monat',money(y.inc/12,{r:1})],['Stärkster Monat',y.inc?`${MONTHS[best]} · ${money(mi[best],{r:1})}`:'–'],['Plan erreicht',y.budInc?pct(y.inc,y.budInc):'–'],['Sparquote',y.inc?Math.round(quote*100)+' %':'–']].map(([k,v])=>`<div><small>${k}</small><b class="num">${v}</b></div>`).join('')})()}</div></section>
    <section class="card"><h2>Ausgaben nach Bereich <small>Plan · Ist · Anteil</small></h2><div class="scroll"><table class="t"><thead><tr><th>Bereich</th><th>Plan</th><th>Ist</th><th>Anteil</th></tr></thead><tbody>${exTypes.map(({t,v})=>`<tr><td><i class="dot" style="background:${t.color};display:inline-block;margin-right:8px"></i>${esc(t.name)}</td><td class="num dim">${e2(v.bud)}</td><td class="num" ${v.bud&&v.act>v.bud?'style="color:var(--bad)"':''}>${e2(v.act)}</td><td class="num">${pct(v.act,y.exp)}</td></tr>`).join('')||'<tr><td colspan="4" style="position:static">Keine Werte.</td></tr>'}<tr class="tot"><td>Summe</td><td class="num dim">${e2(y.budExp)}</td><td class="num" style="color:var(--gold2)">${e2(y.exp)}</td><td></td></tr></tbody></table></div></section>
   </div>
-  <section class="card" style="margin-top:14px"><h2>Ausgaben je Kategorie <small>Plan und Ist im Jahr</small></h2>${exCats.length?`<div class="ycats"><div class="scroll">${catTable(exCats.slice(0,half))}</div>${exCats.length>1?`<div class="scroll">${catTable(exCats.slice(half))}</div>`:''}</div>`:'<div class="empty">Noch keine Ausgaben oder Budgets.</div>'}</section>
+  <section class="card" style="margin-top:14px"><h2>Ausgaben je Kategorie <small>Plan und Ist im Jahr</small></h2>${exCats.length?`<div class="scroll">${catTable(exCats)}</div>`:'<div class="empty">Noch keine Ausgaben oder Budgets.</div>'}</section>
 `;
 }
 function vDetail(){
